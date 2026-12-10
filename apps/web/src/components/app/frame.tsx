@@ -4,11 +4,15 @@ import type { AccountProfile, ParentNotification } from '@wasli/shared';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { clearSession, readSession, staffGet } from '@/lib/api';
+import { logoutSession, readSession, staffGet } from '@/lib/api';
+import { staffFeedback } from './feedback';
 import { dashCopy, type DashLocale } from './copy';
+import { formatDay } from './labels';
 import { Icon, type IconName } from './icons';
 import { DashProvider, useDash } from './locale';
-import { ConfirmationDialog, EmptyState, LoadingState } from './ui';
+import { DashboardSkeleton, Skeleton } from './skeleton';
+import { ToastProvider, ToastViewport } from './toast';
+import { ConfirmationDialog, EmptyState } from './ui';
 import './dashboard.css';
 
 const links: { href: string; roles: AccountProfile['roles'][number][]; icon: IconName }[] = [
@@ -18,6 +22,7 @@ const links: { href: string; roles: AccountProfile['roles'][number][]; icon: Ico
   { href: '/app/parents', roles: ['CENTER_ADMIN'], icon: 'parents' },
   { href: '/app/teachers', roles: ['CENTER_ADMIN'], icon: 'teachers' },
   { href: '/app/classes', roles: ['CENTER_ADMIN', 'TEACHER', 'RECEPTION'], icon: 'classes' },
+  { href: '/app/rooms', roles: ['CENTER_ADMIN'], icon: 'rooms' },
   { href: '/app/schedules', roles: ['CENTER_ADMIN', 'TEACHER', 'RECEPTION'], icon: 'schedules' },
   { href: '/app/history', roles: ['CENTER_ADMIN', 'TEACHER', 'RECEPTION'], icon: 'history' },
   { href: '/app/reports', roles: ['CENTER_ADMIN'], icon: 'reports' },
@@ -26,26 +31,50 @@ const links: { href: string; roles: AccountProfile['roles'][number][]; icon: Ico
 
 export function AppFrame({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [user, setUser] = useState<AccountProfile | null>(null);
 
   useEffect(() => {
     const session = readSession();
     if (!session) {
+      setUser(null);
       router.replace('/login');
       return;
     }
-    const platformOnly =
-      session.user.roles.includes('PLATFORM_ADMIN') &&
-      !session.user.roles.some((role) => role === 'CENTER_ADMIN' || role === 'TEACHER' || role === 'RECEPTION' || role === 'PARENT');
+    const staffRole = session.user.roles.some((role) => role === 'CENTER_ADMIN' || role === 'TEACHER' || role === 'RECEPTION');
+    const platformOnly = session.user.roles.includes('PLATFORM_ADMIN') && !staffRole && !session.user.roles.includes('PARENT');
     if (platformOnly) {
       router.replace('/platform/centers');
       return;
     }
+    if (!staffRole && session.user.roles.includes('PARENT')) {
+      router.replace('/parent');
+      return;
+    }
+    if (!staffRole && !session.user.roles.includes('PLATFORM_ADMIN')) {
+      router.replace('/login');
+      return;
+    }
     setUser(session.user);
-  }, [router]);
+  }, [pathname, router]);
 
   if (!user) {
-    return <main className="dk"><LoadingState>{dashCopy.fr.loading}</LoadingState></main>;
+    return (
+      <div className="dk" aria-busy="true" aria-label={dashCopy.fr.loading}>
+        <aside className="dk-side" aria-hidden="true">
+          <div className="dk-logo"><span className="dk-mark">W</span><span>Wasli</span></div>
+          <nav className="dk-nav">
+            {Array.from({ length: 8 }, (_, index) => <Skeleton key={index} className="dk-skel-nav" />)}
+          </nav>
+        </aside>
+        <div className="dk-workspace">
+          <header className="dk-top" aria-hidden="true"><Skeleton className="dk-skel-heading" /></header>
+          <section className="dk-content">
+            <DashboardSkeleton label={dashCopy.fr.loading} />
+          </section>
+        </div>
+      </div>
+    );
   }
 
   const initial: DashLocale = user.locale === 'ar' ? 'ar' : 'fr';
@@ -68,10 +97,13 @@ function FrameBody({ user, children }: { user: AccountProfile; children: ReactNo
   const admin = user.roles.includes('CENTER_ADMIN');
   const ordered = admin ? visible : [...visible].sort((left, right) => Number(right.href === '/app/pickups') - Number(left.href === '/app/pickups'));
   const staff = user.roles.some((role) => role === 'CENTER_ADMIN' || role === 'TEACHER' || role === 'RECEPTION');
-  const title = text.pages[pathname as keyof typeof text.pages] ?? text.pages['/app'];
-  const roleLine = user.roles.map((role) => text.roles[role] ?? role).join(' · ');
+  const section = (Object.keys(text.pages) as (keyof typeof text.pages)[])
+    .filter((key) => key !== '/app' && (pathname === key || pathname.startsWith(`${key}/`)))
+    .sort((left, right) => right.length - left.length)[0] ?? '/app';
+  const title = text.pages[section];
+  const roleLine = user.roles.map((role) => text.roles[role] ?? role).join(text.dir === 'rtl' ? '، ' : ' · ');
   useEffect(() => {
-    setToday(new Date().toLocaleDateString(locale === 'ar' ? 'ar-MA' : 'fr-MA', { weekday: 'long', day: 'numeric', month: 'long' }));
+    setToday(formatDay(new Date(), locale));
   }, [locale]);
   useEffect(() => {
     if (!staff) return;
@@ -82,10 +114,9 @@ function FrameBody({ user, children }: { user: AccountProfile; children: ReactNo
       headers: { accept: 'application/json', authorization: `Bearer ${session.accessToken}` },
       signal: controller.signal,
     })
-      .then(async (response) => (response.ok ? response.json() as Promise<{ active: { centerName?: string }[]; recent: { centerName?: string }[] }> : null))
+      .then(async (response) => (response.ok ? response.json() as Promise<{ center?: { name?: string } | null }> : null))
       .then((data) => {
-        const named = data ? [...data.active, ...data.recent].find((request) => request.centerName) : undefined;
-        if (named?.centerName) setCenterName(named.centerName);
+        if (data?.center?.name) setCenterName(data.center.name);
       })
       .catch(() => undefined);
     return () => controller.abort();
@@ -93,11 +124,11 @@ function FrameBody({ user, children }: { user: AccountProfile; children: ReactNo
   const initials = `${user.firstName.charAt(0)}${user.lastName.charAt(0)}`.toUpperCase();
 
   function logout(): void {
-    clearSession();
-    router.replace('/login');
+    void logoutSession().finally(() => router.replace('/login'));
   }
 
   return (
+    <ToastProvider>
     <div className={text.dir === 'rtl' ? 'dk rtl' : 'dk'} lang={locale} dir={text.dir} data-nav={navOpen ? 'open' : 'closed'}>
       <button className="dk-scrim" type="button" aria-label={text.closeNav} onClick={() => setNavOpen(false)} />
       <aside className="dk-side">
@@ -110,7 +141,7 @@ function FrameBody({ user, children }: { user: AccountProfile; children: ReactNo
             <Link
               key={link.href}
               href={link.href}
-              className={pathname === link.href ? 'active' : undefined}
+              className={pathname === link.href || (link.href !== '/app' && pathname.startsWith(`${link.href}/`)) ? 'active' : undefined}
               title={text.pages[link.href as keyof typeof text.pages]}
               onClick={() => setNavOpen(false)}
             >
@@ -139,7 +170,11 @@ function FrameBody({ user, children }: { user: AccountProfile; children: ReactNo
             </button>
             <div>
               <h2>{title}</h2>
-              <small>{[centerName, today].filter(Boolean).join(' · ')}</small>
+              <small>
+                {centerName ? <span>{centerName}</span> : null}
+                {centerName && today ? <span>{text.dir === 'rtl' ? '، ' : ' · '}</span> : null}
+                {today ? <time dir={text.dir}>{today}</time> : null}
+              </small>
             </div>
           </div>
           <div className="dk-top-actions">
@@ -172,7 +207,9 @@ function FrameBody({ user, children }: { user: AccountProfile; children: ReactNo
         onConfirm={logout}
         onClose={() => setConfirmLogout(false)}
       />
+      <ToastViewport />
     </div>
+    </ToastProvider>
   );
 }
 
@@ -188,7 +225,7 @@ function Notifications({ label, empty }: { label: string; empty: string }) {
     if (!next || items) return;
     staffGet<{ notifications: ParentNotification[] }>('/notifications')
       .then((data) => setItems(data.notifications))
-      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : empty));
+      .catch((caught: unknown) => setError(staffFeedback(caught, dashCopy[locale], dashCopy[locale].actionFailed)));
   }
 
   return (
@@ -200,7 +237,12 @@ function Notifications({ label, empty }: { label: string; empty: string }) {
         <div className="dk-panel">
           <strong>{label}</strong>
           {error ? <p>{error}</p> : null}
-          {!items && !error ? <p>…</p> : null}
+          {!items && !error ? (
+            <div aria-hidden="true">
+              <Skeleton className="dk-skel-line" />
+              <Skeleton className="dk-skel-line short" style={{ marginTop: 8 }} />
+            </div>
+          ) : null}
           {items && items.length === 0 ? <EmptyState>{empty}</EmptyState> : null}
           {items?.map((item) => (
             <article key={item.id}>

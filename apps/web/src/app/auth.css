@@ -100,6 +100,8 @@
 .ax-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
 .ax-span { grid-column: 1 / -1; }
 .ax label { display: grid; gap: 6px; font-weight: 700; font-size: 0.92rem; min-width: 0; }
+.ax-field-block { display: grid; gap: 6px; min-width: 0; }
+.ax-field-block > .ax-label-row > label { display: inline; }
 .ax-label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ax-reveal {
   border: 0; background: none; padding: 0; cursor: pointer;
@@ -112,16 +114,33 @@
 .ax-field:focus { outline: 2px solid var(--cobalt); border-color: var(--cobalt); }
 .ax-field.invalid { border-color: #b4233c; }
 .ax-field.invalid:focus { outline-color: #b4233c; }
-.ax-hint { color: #b4233c; font-size: 0.8rem; font-weight: 700; line-height: 1.35; }
+.ax-hint, .ax-policy { margin: 0; font-size: 0.8rem; font-weight: 700; line-height: 1.35; }
+.ax-hint { color: #b4233c; }
+.ax-policy { color: var(--muted); }
 .ax-btn {
   min-height: 48px; width: 100%; border: 0; border-radius: 999px;
   background: var(--lime); color: var(--navy); font-weight: 800; cursor: pointer;
 }
 .ax-btn:hover { background: #d4ff4d; }
-.ax-btn:disabled { opacity: 0.6; cursor: wait; }
+.ax-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.ax-btn[aria-busy="true"]:disabled { cursor: wait; }
 .ax-create { justify-self: center; color: var(--cobalt); font-weight: 800; }
 .ax-note { margin: 0; color: var(--muted); line-height: 1.5; font-size: 0.95rem; }
 .ax-error { margin: 0; color: #b4233c; font-weight: 700; line-height: 1.4; }
+.ax-links { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ax-links a { color: var(--cobalt); font-weight: 800; }
+.ax-google { background: #fff; }
+.ax-google-slot {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.ax-google-slot > div { max-width: 100%; }
+.ax-success { margin: 0; color: #17663a; font-weight: 700; line-height: 1.45; }
 .ax.rtl .ax-kicker { letter-spacing: 0; text-transform: none; font-size: 0.95rem; }
 .ax.rtl h1, .ax.rtl h2 { letter-spacing: 0; }
 
@@ -422,9 +441,11 @@
   .ax-gate .ax-gate-brand h1 { max-width: 18ch; font-size: clamp(1.8rem, 4vw, 2.4rem); }
   .ax-gate-support { font-size: 1rem; }
   .ax-gate-art { display: none; }
-  .ax-gate-pane { min-height: 0; align-items: stretch; padding: 16px 24px 40px; background: transparent; }
+  .ax-gate-pane { min-height: 0; min-width: 0; max-width: 100%; align-items: stretch; padding: 16px 24px 40px; background: transparent; }
   .ax-gate-form {
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
     background: white;
     border-radius: 24px;
     padding: 24px 22px 22px;

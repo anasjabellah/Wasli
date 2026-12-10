@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { dashCopy, type DashLocale, type DashText } from './copy';
 
 type DashContextValue = {
@@ -13,11 +13,11 @@ const DashContext = createContext<DashContextValue | null>(null);
 const storageKey = 'wasli.dash.locale';
 
 export function DashProvider({ initial, children }: { initial: DashLocale; children: ReactNode }) {
-  const [locale, setLocaleState] = useState<DashLocale>(() => {
-    if (typeof window === 'undefined') return initial;
+  const [locale, setLocaleState] = useState<DashLocale>(initial);
+  useEffect(() => {
     const stored = window.sessionStorage.getItem(storageKey);
-    return stored === 'ar' || stored === 'fr' ? stored : initial;
-  });
+    if (stored === 'ar' || stored === 'fr') setLocaleState(stored);
+  }, []);
 
   const value = useMemo<DashContextValue>(
     () => ({

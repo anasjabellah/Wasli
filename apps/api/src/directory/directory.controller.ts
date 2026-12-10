@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import type { ClassWrite, EnrollmentWrite, ParentLinkWrite, ParentWrite, ScheduleWrite, StudentWrite, TeacherAssignment, TeacherWrite } from '@wasli/validation';
-import { classWriteSchema, enrollmentSchema, parentLinkSchema, parentWriteSchema, scheduleWriteSchema, studentWriteSchema, teacherAssignmentSchema, teacherWriteSchema } from '@wasli/validation';
+import type { ClassWrite, EnrollmentWrite, ParentLinkWrite, ParentUpdate, ParentWrite, RoomUpdate, RoomWrite, ScheduleWrite, StudentWrite, TeacherAssignment, TeacherUpdate, TeacherWrite } from '@wasli/validation';
+import { classWriteSchema, enrollmentSchema, parentLinkSchema, parentUpdateSchema, parentWriteSchema, roomUpdateSchema, roomWriteSchema, scheduleWriteSchema, studentWriteSchema, teacherAssignmentSchema, teacherUpdateSchema, teacherWriteSchema } from '@wasli/validation';
 import type { AuthContext } from '../auth/auth.types.js';
 import { CurrentAuth } from '../auth/current-auth.decorator.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
@@ -56,7 +56,7 @@ export class DirectoryController {
   }
 
   @Patch('parents/:id')
-  updateParent(@CurrentAuth() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodBodyPipe(parentWriteSchema)) body: ParentWrite) {
+  updateParent(@CurrentAuth() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodBodyPipe(parentUpdateSchema)) body: ParentUpdate) {
     return this.directory.updateParent(auth, id, body);
   }
 
@@ -81,7 +81,7 @@ export class DirectoryController {
   }
 
   @Patch('teachers/:id')
-  updateTeacher(@CurrentAuth() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodBodyPipe(teacherWriteSchema)) body: TeacherWrite) {
+  updateTeacher(@CurrentAuth() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodBodyPipe(teacherUpdateSchema)) body: TeacherUpdate) {
     return this.directory.updateTeacher(auth, id, body);
   }
 
@@ -125,6 +125,31 @@ export class DirectoryController {
     return this.directory.unenroll(auth, id);
   }
 
+  @Get('rooms')
+  rooms(@CurrentAuth() auth: AuthContext) {
+    return this.directory.rooms(auth);
+  }
+
+  @Post('rooms')
+  createRoom(@CurrentAuth() auth: AuthContext, @Body(new ZodBodyPipe(roomWriteSchema)) body: RoomWrite) {
+    return this.directory.createRoom(auth, body);
+  }
+
+  @Get('rooms/:id')
+  room(@CurrentAuth() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.directory.room(auth, id);
+  }
+
+  @Patch('rooms/:id')
+  updateRoom(@CurrentAuth() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodBodyPipe(roomUpdateSchema)) body: RoomUpdate) {
+    return this.directory.updateRoom(auth, id, body);
+  }
+
+  @Delete('rooms/:id')
+  deleteRoom(@CurrentAuth() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.directory.deleteRoom(auth, id);
+  }
+
   @Get('schedules')
   schedules(@CurrentAuth() auth: AuthContext) {
     return this.directory.schedules(auth);
@@ -143,5 +168,25 @@ export class DirectoryController {
   @Delete('schedules/:id')
   deleteSchedule(@CurrentAuth() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
     return this.directory.deleteSchedule(auth, id);
+  }
+
+  @Get('reception')
+  reception(@CurrentAuth() auth: AuthContext) {
+    return this.directory.receptionStaff(auth);
+  }
+
+  @Post('reception')
+  createReception(@CurrentAuth() auth: AuthContext, @Body(new ZodBodyPipe(teacherWriteSchema)) body: TeacherWrite) {
+    return this.directory.createReception(auth, body);
+  }
+
+  @Post('sessions/generate')
+  generateSessions(@CurrentAuth() auth: AuthContext) {
+    return this.directory.generateSessions(auth);
+  }
+
+  @Post('sessions/:id/cancel')
+  cancelSession(@CurrentAuth() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.directory.cancelSession(auth, id);
   }
 }

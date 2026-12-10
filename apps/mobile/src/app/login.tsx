@@ -81,6 +81,7 @@ export default function LoginScreen() {
         />
         {fieldError ? <Text style={{ color: colors.clay, fontSize: 16 }}>{fieldError}</Text> : null}
         <Button label={submitting ? copy.signingIn : copy.signIn} onPress={() => void submit()} disabled={submitting} />
+        <Button label={copy.forgot} onPress={() => router.push('/forgot')} tone="quiet" />
       </Card>
       {error ? <Failure error={error instanceof ApiError ? error : error} onRetry={() => void submit()} /> : null}
     </Page>

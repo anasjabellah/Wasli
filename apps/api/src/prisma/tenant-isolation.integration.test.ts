@@ -39,6 +39,7 @@ afterAll(async () => {
     await owner.notification.deleteMany({ where: { centerId: { in: centerIds } } });
     await owner.classSession.deleteMany({ where: { centerId: { in: centerIds } } });
     await owner.classSchedule.deleteMany({ where: { centerId: { in: centerIds } } });
+    await owner.room.deleteMany({ where: { centerId: { in: centerIds } } });
     await owner.classEnrollment.deleteMany({ where: { centerId: { in: centerIds } } });
     await owner.classTeacher.deleteMany({ where: { centerId: { in: centerIds } } });
     await owner.class.deleteMany({ where: { centerId: { in: centerIds } } });

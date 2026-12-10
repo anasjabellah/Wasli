@@ -3,16 +3,37 @@
 import { ACTIVE_PICKUP_STATUSES, type StaffPickup } from '@wasli/shared';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { statusLabel } from '@/components/app/labels';
+import { activityLabel, formatClock, formatStamp, statusLabel } from '@/components/app/labels';
 import { useDash } from '@/components/app/locale';
-import { EmptyState, ErrorState, LoadingState, PageHeader, StatCard, StatusBadge } from '@/components/app/ui';
+import { DashboardSkeleton } from '@/components/app/skeleton';
+import { EmptyState, ErrorState, PageHeader, StatCard, StatusBadge } from '@/components/app/ui';
+import { staffFeedback } from '@/components/app/feedback';
 import { readSession, staffGet } from '@/lib/api';
 import { Icon, type IconName } from '@/components/app/icons';
+
+type CenterProfile = {
+  id: string;
+  name: string;
+  city: string | null;
+  addressLine: string | null;
+  phone: string | null;
+  email: string | null;
+};
+
+type Activity = {
+  id: string;
+  action: string;
+  entityType: string;
+  createdAt: string;
+  actorName: string | null;
+};
 
 type Overview = {
   counts: Record<string, number>;
   active: StaffPickup[];
   recent: StaffPickup[];
+  center: CenterProfile | null;
+  activity: Activity[];
 };
 
 export default function OverviewPage() {
@@ -27,35 +48,40 @@ export default function OverviewPage() {
     setError(null);
     staffGet<Overview>('/operations/overview')
       .then(async (overview) => {
+        if (admin) {
+          const summary = await staffGet<{ students: number; links: number; teachers: number }>('/directory/summary');
+          setDirectory(summary);
+        }
         setData(overview);
-        if (!admin) return;
-        const summary = await staffGet<{ students: number; links: number; teachers: number }>('/directory/summary');
-        setDirectory(summary);
       })
-      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Erreur'));
+      .catch((caught: unknown) => setError(staffFeedback(caught, text, text.actionFailed)));
   }
 
   useEffect(() => {
     load();
+    const timer = window.setInterval(load, 8000);
+    return () => window.clearInterval(timer);
   }, []);
 
-  if (error) return <ErrorState message={error} retry={text.retry} onRetry={load} />;
-  if (!data) return <LoadingState>{text.loading}</LoadingState>;
+  if (error && !data) return <ErrorState message={error} retry={text.retry} onRetry={load} />;
+  if (!data) {
+    return <DashboardSkeleton label={text.loading} cards={user?.roles.includes('CENTER_ADMIN') ? 6 : 3} links={user?.roles.includes('CENTER_ADMIN') ? 6 : 3} />;
+  }
 
   const active = ACTIVE_PICKUP_STATUSES.reduce((sum, status) => sum + (data.counts[status] ?? 0), 0);
-  const when = (value: string) => new Date(value).toLocaleString(locale === 'ar' ? 'ar-MA' : 'fr-MA');
-  const clock = (value: string) => new Date(value).toLocaleTimeString(locale === 'ar' ? 'ar-MA' : 'fr-MA', { hour: '2-digit', minute: '2-digit' });
+  const latest = data.activity.slice(0, 5);
   const admin = user?.roles.includes('CENTER_ADMIN') ?? false;
   const shortcuts: { href: string; label: string; icon: IconName }[] = [
     { href: '/app/students', label: text.students, icon: 'students' },
     ...(admin ? [{ href: '/app/parents', label: text.links, icon: 'parents' as const }, { href: '/app/teachers', label: text.teachers, icon: 'teachers' as const }] : []),
     { href: '/app/classes', label: text.pages['/app/classes'], icon: 'classes' },
+    ...(admin ? [{ href: '/app/rooms', label: text.pages['/app/rooms'], icon: 'rooms' as const }] : []),
     { href: '/app/schedules', label: text.pages['/app/schedules'], icon: 'schedules' },
   ];
 
   return (
     <>
-      <PageHeader title={`${text.overviewHello}${user ? ` ${user.firstName}` : ''}.`} lede={text.overviewLede} />
+      <PageHeader title={`${text.overviewHello}${user ? `${text.helloComma}${user.firstName}` : ''}`} lede={text.overviewLede} meta={data.center?.name} />
       <div className="dk-stats">
         {directory ? <StatCard label={text.students} value={directory.students} href="/app/students" icon="students" /> : null}
         {directory ? <StatCard label={text.links} value={directory.links} href="/app/parents" icon="parents" accent="blue" /> : null}
@@ -79,7 +105,7 @@ export default function OverviewPage() {
                     <span>{request.className ?? text.unavailable}</span>
                   </div>
                   <span>{request.parentName || text.unavailable}</span>
-                  <time dateTime={request.requestedAt}>{clock(request.requestedAt)}</time>
+                  <time dir="ltr" dateTime={request.requestedAt}>{formatClock(request.requestedAt, locale)}</time>
                   <StatusBadge status={request.status} label={statusLabel(request.status, locale)} />
                 </li>
               ))}
@@ -87,15 +113,17 @@ export default function OverviewPage() {
           )}
         </section>
         <section className="dk-panel-card">
-          <header><h2>{text.overviewRecent}</h2></header>
-          {data.recent.length === 0 ? <EmptyState icon="history">{text.noRecent}</EmptyState> : (
+          <header>
+            <h2>{text.overviewRecent}</h2>
+            <Link href="/app/history">{text.seeAll}</Link>
+          </header>
+          {latest.length === 0 ? <EmptyState icon="history">{text.noRecent}</EmptyState> : (
             <ol className="dk-activity">
-              {data.recent.map((request) => (
-                <li key={request.id}>
-                  <time dateTime={request.requestedAt}>{when(request.requestedAt)}</time>
-                  <strong>{request.studentName}</strong>
-                  <span>{statusLabel(request.status, locale)}</span>
-                  {request.parentName ? <small>{request.parentName}</small> : null}
+              {latest.map((entry) => (
+                <li key={entry.id}>
+                  <strong>{activityLabel(entry.action, locale)}</strong>
+                  {entry.actorName ? <small>{entry.actorName}</small> : null}
+                  <time dir="ltr" dateTime={entry.createdAt}>{formatStamp(entry.createdAt, locale)}</time>
                 </li>
               ))}
             </ol>

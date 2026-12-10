@@ -15,7 +15,7 @@ export class CentersService {
     private readonly passwords: PasswordService,
   ) {}
 
-  async register(input: RegisterCenterPayload): Promise<{ centerId: string; status: 'ACTIVE' }> {
+  async register(input: RegisterCenterPayload): Promise<{ centerId: string; status: 'PENDING_APPROVAL' }> {
     const passwordHash = await this.passwords.hash(input.password);
     try {
       return await this.prisma.withPlatformAccess(async (tx) => {
@@ -49,7 +49,7 @@ export class CentersService {
             phone: input.centerPhone,
             city: input.city,
             addressLine: input.addressLine || null,
-            status: 'ACTIVE',
+            status: 'PENDING_APPROVAL',
           },
         });
         await tx.centerSettings.create({ data: { centerId: center.id } });
@@ -66,7 +66,7 @@ export class CentersService {
             metadata: { city: input.city },
           },
         });
-        return { centerId: center.id, status: 'ACTIVE' as const };
+        return { centerId: center.id, status: 'PENDING_APPROVAL' as const };
       });
     } catch (error) {
       if (isUniqueViolation(error)) {

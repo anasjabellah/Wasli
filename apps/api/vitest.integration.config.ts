@@ -3,6 +3,8 @@ import dotenv from 'dotenv';
 import { defineConfig, type Plugin } from 'vitest/config';
 
 dotenv.config({ override: true });
+// Integration tests read the queued invitation from its encrypted delivery job. The key is process-only.
+process.env.INVITATION_DELIVERY_KEY = Buffer.alloc(32, 11).toString('base64');
 
 function keepCompiledApi(): Plugin {
   const dist = path.resolve(import.meta.dirname, 'dist').replaceAll('\\', '/').toLowerCase();

@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 
 type AccessClaims = {
   sub: string;
+  sid: string;
   typ: 'access';
   iat: number;
   exp: number;
@@ -21,27 +22,27 @@ export class TokenService {
     return this.config.getOrThrow<number>('REFRESH_TOKEN_TTL_SECONDS');
   }
 
-  signAccessToken(userId: string): { token: string; expiresAt: Date } {
+  signAccessToken(userId: string, sessionId: string): { token: string; expiresAt: Date } {
     const issuedAt = Math.floor(Date.now() / 1000);
     const expiresAt = issuedAt + this.accessTtlSeconds();
-    const claims: AccessClaims = { sub: userId, typ: 'access', iat: issuedAt, exp: expiresAt };
+    const claims: AccessClaims = { sub: userId, sid: sessionId, typ: 'access', iat: issuedAt, exp: expiresAt };
     return {
       token: signJwt(claims, this.config.getOrThrow<string>('JWT_ACCESS_SECRET')),
       expiresAt: new Date(expiresAt * 1000),
     };
   }
 
-  verifyAccessToken(token: string): { userId: string } {
+  verifyAccessToken(token: string): { userId: string; sessionId: string } {
     let claims: AccessClaims;
     try {
       claims = verifyJwt(token, this.config.getOrThrow<string>('JWT_ACCESS_SECRET'));
     } catch {
       throw new UnauthorizedException({ code: 'SESSION_EXPIRED', message: 'Session expirée.' });
     }
-    if (claims.typ !== 'access' || typeof claims.sub !== 'string' || claims.sub.length === 0) {
+    if (claims.typ !== 'access' || typeof claims.sub !== 'string' || claims.sub.length === 0 || typeof claims.sid !== 'string' || claims.sid.length === 0) {
       throw new UnauthorizedException({ code: 'UNAUTHENTICATED', message: 'Authentification requise.' });
     }
-    return { userId: claims.sub };
+    return { userId: claims.sub, sessionId: claims.sid };
   }
 
   createRefreshToken(): { token: string; tokenHash: string; expiresAt: Date } {

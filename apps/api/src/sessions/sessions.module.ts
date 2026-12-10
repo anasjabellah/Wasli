@@ -1,5 +1,9 @@
 import { Module } from '@nestjs/common';
+import { SessionLifecycleService } from './session-lifecycle.service.js';
 
-/** Daily class sessions generated from schedules. */
-@Module({})
+/** Generates class sessions from weekly schedules. Email delivery is not involved. */
+@Module({
+  providers: [SessionLifecycleService],
+  exports: [SessionLifecycleService],
+})
 export class SessionsModule {}

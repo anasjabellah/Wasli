@@ -4,7 +4,9 @@ export type IconName =
   | 'students'
   | 'parents'
   | 'teachers'
+  | 'reception'
   | 'classes'
+  | 'rooms'
   | 'schedules'
   | 'history'
   | 'reports'
@@ -15,7 +17,20 @@ export type IconName =
   | 'bell'
   | 'search'
   | 'calendar'
-  | 'check';
+  | 'check'
+  | 'view'
+  | 'edit'
+  | 'archive'
+  | 'remove'
+  | 'link'
+  | 'manage'
+  | 'assign'
+  | 'deactivate'
+  | 'alert'
+  | 'info'
+  | 'mail'
+  | 'phone'
+  | 'chevron';
 
 export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
   const props = {
@@ -46,11 +61,40 @@ export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
       </svg>
     );
   }
-  if (name === 'students' || name === 'parents' || name === 'teachers') {
+  if (name === 'students') {
     return (
       <svg {...props}>
         <circle cx="12" cy="8" r="3" />
         <path d="M5 19c1.2-3 3.4-4.5 7-4.5S17.8 16 19 19" />
+      </svg>
+    );
+  }
+  if (name === 'parents') {
+    return (
+      <svg {...props}>
+        <circle cx="9" cy="8" r="2.5" />
+        <circle cx="16" cy="9" r="2" />
+        <path d="M3.5 19c.8-2.6 2.4-4 5.5-4s4.7 1.4 5.5 4" />
+        <path d="M15 15.2c1.6-.4 3-.2 4.2 1.3.6.8 1 1.6 1.3 2.5" />
+      </svg>
+    );
+  }
+  if (name === 'teachers') {
+    return (
+      <svg {...props}>
+        <circle cx="12" cy="7.5" r="2.6" />
+        <path d="M6 19c.9-2.8 2.7-4.2 6-4.2s5.1 1.4 6 4.2" />
+        <path d="M8 11.5h8" />
+      </svg>
+    );
+  }
+  if (name === 'reception') {
+    return (
+      <svg {...props}>
+        <circle cx="12" cy="6.5" r="2.3" />
+        <path d="M8 12.2c.6-1.4 1.8-2.1 4-2.1s3.4.7 4 2.1" />
+        <path d="M4.5 19.5h15" />
+        <path d="M6.5 19.5v-3.2h11v3.2" />
       </svg>
     );
   }
@@ -59,6 +103,14 @@ export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
       <svg {...props}>
         <path d="M4 19V6.5L12 3l8 3.5V19" />
         <path d="M9 19v-5h6v5" />
+      </svg>
+    );
+  }
+  if (name === 'rooms') {
+    return (
+      <svg {...props}>
+        <rect x="4" y="3" width="16" height="18" rx="1.5" />
+        <path d="M12 3v18M15.5 12h.01" />
       </svg>
     );
   }
@@ -127,6 +179,116 @@ export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
       <svg {...props}>
         <path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2H4.5L6 16" />
         <path d="M10 19a2 2 0 0 0 4 0" />
+      </svg>
+    );
+  }
+  if (name === 'view') {
+    return (
+      <svg {...props}>
+        <path d="M2.5 12S6 6.5 12 6.5 21.5 12 21.5 12 18 17.5 12 17.5 2.5 12 2.5 12" />
+        <circle cx="12" cy="12" r="2.6" />
+      </svg>
+    );
+  }
+  if (name === 'edit') {
+    return (
+      <svg {...props}>
+        <path d="M4 20h4L19.2 8.8a2.1 2.1 0 0 0-3-3L5 17v3Z" />
+        <path d="m13.2 6.8 3 3" />
+      </svg>
+    );
+  }
+  if (name === 'archive') {
+    return (
+      <svg {...props}>
+        <path d="M4 8h16v10.5A1.5 1.5 0 0 1 18.5 20h-13A1.5 1.5 0 0 1 4 18.5V8Z" />
+        <path d="M3 4.5h18V8H3z" />
+        <path d="M10 12.5h4" />
+      </svg>
+    );
+  }
+  if (name === 'remove') {
+    return (
+      <svg {...props}>
+        <path d="M5 7h14" />
+        <path d="M9 7V5h6v2" />
+        <path d="M7.5 7 8.4 19h7.2l.9-12" />
+      </svg>
+    );
+  }
+  if (name === 'link') {
+    return (
+      <svg {...props}>
+        <path d="M10 13.5a3.5 3.5 0 0 0 5 0l1.8-1.8a3.5 3.5 0 0 0-5-5L10.5 8" />
+        <path d="M14 10.5a3.5 3.5 0 0 0-5 0L7.2 12.3a3.5 3.5 0 0 0 5 5l1.3-1.3" />
+      </svg>
+    );
+  }
+  if (name === 'manage') {
+    return (
+      <svg {...props}>
+        <path d="M4 7h4M13 7h7M4 12h8M16 12h4M4 17h2M11 17h9" />
+        <circle cx="10" cy="7" r="1.7" />
+        <circle cx="14" cy="12" r="1.7" />
+        <circle cx="8" cy="17" r="1.7" />
+      </svg>
+    );
+  }
+  if (name === 'assign') {
+    return (
+      <svg {...props}>
+        <circle cx="9" cy="8" r="2.5" />
+        <path d="M4 18.5c.8-2.6 2.3-3.8 5-3.8 1.1 0 2.1.3 2.9.8" />
+        <path d="M16 11v6M13 14h6" />
+      </svg>
+    );
+  }
+  if (name === 'deactivate') {
+    return (
+      <svg {...props}>
+        <circle cx="12" cy="12" r="8" />
+        <path d="M8 12h8" />
+      </svg>
+    );
+  }
+  if (name === 'alert') {
+    return (
+      <svg {...props}>
+        <circle cx="12" cy="12" r="8" />
+        <path d="M12 8v5" />
+        <path d="M12 16.2h.01" />
+      </svg>
+    );
+  }
+  if (name === 'info') {
+    return (
+      <svg {...props}>
+        <circle cx="12" cy="12" r="8" />
+        <path d="M12 11v5" />
+        <path d="M12 8h.01" />
+      </svg>
+    );
+  }
+  if (name === 'mail') {
+    return (
+      <svg {...props}>
+        <rect x="3.5" y="5.5" width="17" height="13" rx="2" />
+        <path d="m4 7 8 6 8-6" />
+      </svg>
+    );
+  }
+  if (name === 'phone') {
+    return (
+      <svg {...props}>
+        <path d="M8 3.5h8A1.5 1.5 0 0 1 17.5 5v14a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 19V5A1.5 1.5 0 0 1 8 3.5Z" />
+        <path d="M11 17.5h2" />
+      </svg>
+    );
+  }
+  if (name === 'chevron') {
+    return (
+      <svg {...props}>
+        <path d="m14.5 6-5.5 6 5.5 6" />
       </svg>
     );
   }

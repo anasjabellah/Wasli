@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type {
   CancelPickupRequestPayload,
@@ -76,6 +77,7 @@ export class PickupController {
   }
 
   @Post(':id/verify-handover')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   verify(
     @CurrentAuth() auth: AuthContext,
     @Param('id', ParseUUIDPipe) id: string,

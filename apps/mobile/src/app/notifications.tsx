@@ -1,9 +1,10 @@
 import type { ParentNotification } from '@wasli/shared';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, Text } from 'react-native';
 import { useCopy, useDirection } from '../i18n';
 import { parentApi } from '../lib/api';
+import { useSession } from '../session/session';
 import { colors } from '../theme';
 import { Body, Button, Card, Failure, LoadingBlock, Page, Title } from '../ui';
 
@@ -11,6 +12,7 @@ export default function NotificationsScreen() {
   const copy = useCopy();
   const { text } = useDirection();
   const router = useRouter();
+  const { status } = useSession();
   const [notes, setNotes] = useState<ParentNotification[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
@@ -30,9 +32,16 @@ export default function NotificationsScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      if (status !== 'ready') {
+        return undefined;
+      }
       void load();
-    }, [load]),
+    }, [load, status]),
   );
+
+  if (status === 'anonymous') {
+    return <Redirect href="/login" />;
+  }
 
   return (
     <Page>

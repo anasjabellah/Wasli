@@ -20,6 +20,7 @@ import { Prisma, type Prisma as PrismaTypes } from '../generated/prisma/client.j
 import { PasswordService } from '../auth/password.service.js';
 import type { AuthContext } from '../auth/auth.types.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { SessionLifecycleService } from '../sessions/session-lifecycle.service.js';
 import { PickupTransitionService } from './pickup-transition.service.js';
 import { decryptPin, encryptPin, generatePin, pinKey } from './pin-cipher.js';
 
@@ -40,6 +41,7 @@ export class PickupService {
     private readonly prisma: PrismaService,
     private readonly transitions: PickupTransitionService,
     private readonly passwords: PasswordService,
+    private readonly sessions: SessionLifecycleService,
     private readonly config: ConfigService,
   ) {}
 
@@ -90,6 +92,8 @@ export class PickupService {
         link.centerId,
         async (tx) => {
           const now = new Date();
+          await tx.student.update({ where: { id: studentId }, data: { updatedAt: now } });
+          await this.sessions.apply(tx, link.centerId, now);
           const session = await tx.classSession.findFirst({
             where: {
               deletedAt: null,
@@ -301,8 +305,8 @@ export class PickupService {
   ): Promise<LoadedPickup> {
     this.assertTransition(request.status, to, actor, pinVerified);
     const now = new Date();
-    const updated = await tx.pickupRequest.update({
-      where: { id: request.id },
+    const changed = await tx.pickupRequest.updateMany({
+      where: { id: request.id, status: request.status, deletedAt: null },
       data: {
         status: to,
         notifiedAt: to === 'NOTIFIED' ? now : undefined,
@@ -312,6 +316,12 @@ export class PickupService {
         cancelledReason: to === 'CANCELLED' ? (reason ?? null) : undefined,
         rejectedReason: to === 'REJECTED' ? (reason ?? null) : undefined,
       },
+    });
+    if (changed.count !== 1) {
+      throw new ConflictException({ code: 'PICKUP_CONFLICT', message: 'Cette demande a déjà changé.' });
+    }
+    const updated = await tx.pickupRequest.findFirstOrThrow({
+      where: { id: request.id },
       include: requestInclude,
     });
     await this.recordEvent(tx, updated, request.status, to, to, actor === 'SYSTEM' ? null : auth.userId, reason);
@@ -565,23 +575,36 @@ export class PickupService {
           where: { id: requestId, deletedAt: null },
           include: { ...requestInclude, requestedBy: true },
         });
-        if (!fresh?.verification || fresh.status !== 'READY') {
+        if (!fresh?.verification) {
           throw new ConflictException({ code: 'PICKUP_NOT_CANCELLABLE', message: 'La remise n’est pas autorisée.' });
         }
-        if (fresh.verification.verifiedAt || fresh.verification.expiresAt <= new Date()) {
-          throw new ConflictException({ code: 'PICKUP_NOT_CANCELLABLE', message: 'Le code a expiré.' });
+        if (fresh.verification.verifiedAt || fresh.status === 'HANDED_OVER') {
+          throw new ConflictException({ code: 'PIN_REUSED', message: 'Ce code a déjà été utilisé.' });
+        }
+        if (fresh.verification.expiresAt <= new Date()) {
+          throw new ConflictException({ code: 'PIN_EXPIRED', message: 'Le code a expiré.' });
+        }
+        if (fresh.status !== 'READY') {
+          throw new ConflictException({ code: 'PICKUP_NOT_CANCELLABLE', message: 'La remise n’est pas autorisée.' });
         }
         if (fresh.verification.attemptCount >= maxAttempts) {
           throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Nombre de tentatives dépassé.' });
         }
         const matches = await this.passwords.verify(fresh.verification.pinHash, pin);
         if (!matches) {
-          return { kind: 'invalid' as const, verificationId: fresh.verification.id };
+          await tx.pickupVerification.update({
+            where: { id: fresh.verification.id },
+            data: { attemptCount: { increment: 1 } },
+          });
+          return { kind: 'invalid' as const };
         }
-        await tx.pickupVerification.update({
-          where: { id: fresh.verification.id },
+        const claimed = await tx.pickupVerification.updateMany({
+          where: { id: fresh.verification.id, verifiedAt: null, expiresAt: { gt: new Date() } },
           data: { verifiedAt: new Date(), verifiedByUserId: auth.userId },
         });
+        if (claimed.count !== 1) {
+          throw new ConflictException({ code: 'PIN_REUSED', message: 'Ce code a déjà été utilisé.' });
+        }
         const moved = await this.applyTransition(tx, fresh, 'HANDED_OVER', actor, auth, undefined, true);
         return tx.pickupRequest.findFirstOrThrow({
           where: { id: moved.id },
@@ -591,15 +614,6 @@ export class PickupService {
       auth.userId,
     );
     if ('kind' in outcome) {
-      await this.prisma.withTenant(
-        current.centerId,
-        (tx) =>
-          tx.pickupVerification.update({
-            where: { id: outcome.verificationId },
-            data: { attemptCount: { increment: 1 } },
-          }),
-        auth.userId,
-      );
       throw new UnauthorizedException({ code: 'PIN_INVALID', message: 'Code incorrect.' });
     }
     return { request: this.toStaffPickup(outcome, auth) };
@@ -728,6 +742,23 @@ export class PickupService {
         body: status === 'READY' ? copy.pinHint : copy.confirmation,
         payload: { status },
       },
+    });
+    const delivery = this.config.get<string>('NOTIFICATION_DELIVERY') ?? 'off';
+    if (delivery !== 'mock' && delivery !== 'webhook') return;
+    const external = await tx.notification.create({
+      data: {
+        centerId: request.centerId,
+        userId: request.requestedById,
+        pickupRequestId: request.id,
+        channel: 'PUSH',
+        status: 'PENDING',
+        title: copy.statuses[status],
+        body: copy.confirmation,
+        payload: { status },
+      },
+    });
+    await tx.notificationOutbox.create({
+      data: { centerId: request.centerId, notificationId: external.id },
     });
   }
 

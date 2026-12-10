@@ -1,6 +1,5 @@
 import { type ReactNode } from 'react';
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,6 +8,8 @@ import {
   View,
   type TextInputProps,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import type { PickupStatus } from '@wasli/shared';
 import { useCopy, useDirection } from './i18n';
 import { colors } from './theme';
 import type { ApiError } from './lib/api';
@@ -21,9 +22,11 @@ export function Screen({ children }: { children: ReactNode }) {
 export function Page({ children }: { children: ReactNode }) {
   const { screen } = useDirection();
   return (
-    <ScrollView contentContainerStyle={[styles.page, screen]} keyboardShouldPersistTaps="handled">
-      {children}
-    </ScrollView>
+    <SafeAreaView style={[styles.screen, screen]} edges={['top', 'left', 'right']}>
+      <ScrollView contentContainerStyle={[styles.page, screen]} keyboardShouldPersistTaps="handled">
+        {children}
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
@@ -75,18 +78,50 @@ export function Button({
         (pressed || disabled) && styles.pressed,
       ]}
     >
-      <Text style={[styles.buttonLabel, tone === 'quiet' && styles.quietLabel]}>{label}</Text>
+      <Text
+        style={[
+          styles.buttonLabel,
+          tone === 'primary' && styles.primaryLabel,
+          tone === 'quiet' && styles.quietLabel,
+          tone === 'danger' && styles.dangerLabel,
+        ]}
+      >
+        {label}
+      </Text>
     </Pressable>
+  );
+}
+
+export function StatusPill({ status }: { status: PickupStatus }) {
+  const copy = useCopy();
+  const tone = statusTone(status);
+  return (
+    <View style={[styles.pill, tone.box]}>
+      <Text style={[styles.pillLabel, tone.label]}>{copy.statuses[status]}</Text>
+    </View>
+  );
+}
+
+export function Skeleton({ height = 14, width = '100%' }: { height?: number; width?: number | `${number}%` }) {
+  return <View style={[styles.skeleton, { height, width }]} />;
+}
+
+export function SkeletonCard() {
+  return (
+    <Card>
+      <Skeleton width="42%" />
+      <Skeleton height={22} width="72%" />
+      <Skeleton width="56%" />
+    </Card>
   );
 }
 
 export function LoadingBlock() {
   const copy = useCopy();
-  const { text } = useDirection();
   return (
-    <View style={styles.statusRow}>
-      <ActivityIndicator color={colors.accent} />
-      <Text style={[styles.body, text]}>{copy.loading}</Text>
+    <View accessibilityRole="progressbar" accessibilityLabel={copy.loading} style={styles.stack}>
+      <SkeletonCard />
+      <SkeletonCard />
     </View>
   );
 }
@@ -104,13 +139,29 @@ export function Failure({ error, onRetry }: { error: unknown; onRetry: () => voi
   );
 }
 
+function statusTone(status: PickupStatus): { box: object; label: object } {
+  if (status === 'READY') {
+    return { box: { backgroundColor: colors.lime }, label: { color: colors.navy } };
+  }
+  if (status === 'PREPARING' || status === 'NOTIFIED') {
+    return { box: { backgroundColor: colors.accent }, label: { color: colors.card } };
+  }
+  if (status === 'HANDED_OVER') {
+    return { box: { backgroundColor: colors.navy }, label: { color: colors.card } };
+  }
+  if (status === 'CANCELLED' || status === 'REJECTED' || status === 'EXPIRED') {
+    return { box: { backgroundColor: '#fde8eb' }, label: { color: colors.clay } };
+  }
+  return { box: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line }, label: { color: colors.accent } };
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  page: { flexGrow: 1, backgroundColor: colors.background, paddingHorizontal: 24, paddingTop: 64, paddingBottom: 40, gap: 16 },
+  page: { flexGrow: 1, backgroundColor: colors.background, paddingHorizontal: 24, paddingTop: 16, paddingBottom: 40, gap: 16 },
   eyebrow: { color: colors.accent, fontWeight: '700', letterSpacing: 1 },
-  title: { fontSize: 32, fontWeight: '650', letterSpacing: -0.6, color: colors.ink },
+  title: { fontSize: 32, fontWeight: '600', letterSpacing: -0.6, color: colors.ink },
   body: { fontSize: 16, lineHeight: 24, color: colors.ink },
-  card: { backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.line, padding: 18, gap: 12 },
+  card: { backgroundColor: colors.card, borderRadius: 20, borderWidth: 1, borderColor: colors.line, padding: 18, gap: 12 },
   input: {
     minHeight: 52,
     borderRadius: 14,
@@ -121,12 +172,17 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.ink,
   },
-  button: { minHeight: 52, borderRadius: 14, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
-  quiet: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.line },
+  button: { minHeight: 52, borderRadius: 14, backgroundColor: colors.lime, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  quiet: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
   danger: { backgroundColor: colors.clay },
   pressed: { opacity: 0.7 },
-  buttonLabel: { color: colors.card, fontSize: 16, fontWeight: '700' },
-  quietLabel: { color: colors.ink },
-  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  buttonLabel: { fontSize: 16, fontWeight: '700' },
+  primaryLabel: { color: colors.navy },
+  quietLabel: { color: colors.navy },
+  dangerLabel: { color: colors.card },
+  pill: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  pillLabel: { fontSize: 13, fontWeight: '700' },
+  skeleton: { borderRadius: 10, backgroundColor: colors.lavender },
+  stack: { gap: 16 },
   error: { color: colors.clay, fontSize: 16, lineHeight: 24 },
 });

@@ -5,7 +5,8 @@ import { useMemo, useState } from 'react';
 import { statusLabel } from '@/components/app/labels';
 import { Remote } from '@/components/app/loader';
 import { useDash } from '@/components/app/locale';
-import { DataTable, FilterBar, PageHeader, SearchBar } from '@/components/app/ui';
+import { SkeletonRegion, TableSkeleton } from '@/components/app/skeleton';
+import { DataTable, FilterBar, PageHeader, SearchBar, StatusBadge } from '@/components/app/ui';
 
 const terminal = ['HANDED_OVER', 'CANCELLED', 'REJECTED', 'EXPIRED'] as const;
 
@@ -40,6 +41,8 @@ export default function HistoryPage() {
       </FilterBar>
       <Remote<{ requests: StaffPickup[] }>
         path={`/operations/queue${submitted ? `?q=${encodeURIComponent(submitted)}` : ''}`}
+        refreshMs={8000}
+        skeleton={<SkeletonRegion label={text.loading}><TableSkeleton columns={5} /></SkeletonRegion>}
         render={(data) => <HistoryTable requests={data.requests} status={status} from={from} to={to} />}
       />
     </>
@@ -66,7 +69,7 @@ function HistoryTable({ requests, status, from, to }: { requests: StaffPickup[];
           request.studentName,
           request.className ?? text.unavailable,
           request.parentName,
-          statusLabel(request.status, locale),
+          <StatusBadge key={`${request.id}-status`} status={request.status} label={statusLabel(request.status, locale)} />,
           new Date(request.requestedAt).toLocaleString(locale === 'ar' ? 'ar-MA' : 'fr-MA'),
         ],
       }))}

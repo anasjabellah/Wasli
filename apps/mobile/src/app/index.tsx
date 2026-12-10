@@ -1,10 +1,8 @@
 import { Redirect } from 'expo-router';
-import { Body, Page, Title } from '../ui';
-import { useCopy } from '../i18n';
+import { LoadingBlock, Page } from '../ui';
 import { useSession } from '../session/session';
 
 export default function IndexScreen() {
-  const copy = useCopy();
   const { status } = useSession();
   if (status === 'ready') {
     return <Redirect href="/home" />;
@@ -14,8 +12,7 @@ export default function IndexScreen() {
   }
   return (
     <Page>
-      <Title>{copy.product}</Title>
-      <Body>{copy.sessionChecking}</Body>
+      <LoadingBlock />
     </Page>
   );
 }

@@ -1,11 +1,35 @@
 import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import type { LoginPayload, RefreshSessionPayload } from '@wasli/validation';
-import { loginSchema, logoutSchema, refreshSessionSchema } from '@wasli/validation';
+import type {
+  ForgotPasswordPayload,
+  GoogleCredentialPayload,
+  LoginPayload,
+  RefreshSessionPayload,
+  AcceptInvitationPayload,
+  InvitationPreviewPayload,
+  RegisterParentPayload,
+  RegisterParentWithGooglePayload,
+  ResetPasswordPayload,
+} from '@wasli/validation';
+import {
+  acceptInvitationSchema,
+  forgotPasswordSchema,
+  googleCredentialSchema,
+  invitationPreviewSchema,
+  loginSchema,
+  logoutSchema,
+  refreshSessionSchema,
+  registerParentSchema,
+  registerParentWithGoogleSchema,
+  resetPasswordSchema,
+} from '@wasli/validation';
 import type { Request } from 'express';
 import { ZodBodyPipe } from '../common/zod-body.pipe.js';
 import { AuthService } from './auth.service.js';
+import { GoogleAuthService } from './google-auth.service.js';
+import { InvitationService } from './invitation.service.js';
+import { PasswordResetService } from './password-reset.service.js';
 import { toProfile } from './auth.types.js';
 import { CurrentAuth } from './current-auth.decorator.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
@@ -21,13 +45,75 @@ function requestMeta(request: Request): { userAgent?: string; ip?: string } {
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly google: GoogleAuthService,
+    private readonly resets: PasswordResetService,
+    private readonly invitations: InvitationService,
+  ) {}
 
   @Post('login')
   @HttpCode(200)
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   login(@Body(new ZodBodyPipe(loginSchema)) body: LoginPayload, @Req() request: Request) {
     return this.auth.login(body.identifier, body.password, requestMeta(request));
+  }
+
+  @Post('register/parent')
+  @HttpCode(201)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  registerParent(@Body(new ZodBodyPipe(registerParentSchema)) body: RegisterParentPayload) {
+    return this.auth.registerParent(body);
+  }
+
+  @Post('google')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  googleSignIn(@Body(new ZodBodyPipe(googleCredentialSchema)) body: GoogleCredentialPayload, @Req() request: Request) {
+    return this.google.signIn(body.credential, body.nonce, requestMeta(request));
+  }
+
+  @Post('google/link')
+  @HttpCode(200)
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  linkGoogle(@CurrentAuth() auth: AuthContext, @Body(new ZodBodyPipe(googleCredentialSchema)) body: GoogleCredentialPayload) {
+    return this.google.link(auth, body.credential, body.nonce);
+  }
+
+  @Post('google/register/parent')
+  @HttpCode(201)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  registerParentWithGoogle(@Body(new ZodBodyPipe(registerParentWithGoogleSchema)) body: RegisterParentWithGooglePayload) {
+    return this.google.registerParent(body, body.nonce);
+  }
+
+  @Post('invitations/preview')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  previewInvitation(@Body(new ZodBodyPipe(invitationPreviewSchema)) body: InvitationPreviewPayload) {
+    return this.invitations.preview(body.token);
+  }
+
+  @Post('invitations/accept')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  acceptInvitation(@Body(new ZodBodyPipe(acceptInvitationSchema)) body: AcceptInvitationPayload) {
+    return this.invitations.accept(body);
+  }
+
+  @Post('password/forgot')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  forgotPassword(@Body(new ZodBodyPipe(forgotPasswordSchema)) body: ForgotPasswordPayload) {
+    return this.resets.request(body.email);
+  }
+
+  @Post('password/reset')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  resetPassword(@Body(new ZodBodyPipe(resetPasswordSchema)) body: ResetPasswordPayload) {
+    return this.resets.reset(body.token, body.password);
   }
 
   @Post('refresh')

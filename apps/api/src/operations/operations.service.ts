@@ -18,7 +18,44 @@ export class OperationsService {
     const [{ requests }, counts] = await Promise.all([this.pickup.listForStaff(auth), this.pickup.countByStatus(auth)]);
     const active = requests.filter((request) => ACTIVE.has(request.status));
     const recent = [...requests].sort((left, right) => right.requestedAt.localeCompare(left.requestedAt)).slice(0, 8);
-    return { counts, active: active.slice(0, 8), recent };
+    const centerIds = [
+      ...new Set(
+        auth.centers
+          .filter((center) => center.role === 'CENTER_ADMIN' || center.role === 'RECEPTION' || center.role === 'TEACHER')
+          .map((center) => center.centerId),
+      ),
+    ];
+    const tenant = centerIds.length === 1 ? await this.tenantSnapshot(auth, centerIds[0]!) : { center: null, activity: [] };
+    return { counts, active: active.slice(0, 8), recent, center: tenant.center, activity: tenant.activity };
+  }
+
+  private tenantSnapshot(auth: AuthContext, centerId: string) {
+    return this.prisma.withTenant(centerId, async (tx) => {
+      const center = await tx.center.findFirst({
+        where: { id: centerId, deletedAt: null },
+        select: { id: true, name: true, city: true, addressLine: true, phone: true, email: true },
+      });
+      const rows = await tx.auditLog.findMany({
+        where: { centerId },
+        orderBy: { createdAt: 'desc' },
+        take: 8,
+      });
+      const actorIds = [...new Set(rows.flatMap((row) => (row.actorUserId ? [row.actorUserId] : [])))];
+      const actors = actorIds.length
+        ? await tx.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, firstName: true, lastName: true } })
+        : [];
+      const names = new Map(actors.map((actor) => [actor.id, `${actor.firstName} ${actor.lastName}`]));
+      return {
+        center,
+        activity: rows.map((row) => ({
+          id: row.id,
+          action: row.action,
+          entityType: row.entityType,
+          createdAt: row.createdAt.toISOString(),
+          actorName: row.actorUserId ? names.get(row.actorUserId) ?? null : null,
+        })),
+      };
+    }, auth.userId);
   }
 
   async queue(auth: AuthContext, query?: string) {

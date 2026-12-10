@@ -1,7 +1,29 @@
-export { loginSchema, logoutSchema, refreshSessionSchema } from './auth.js';
+export {
+  forgotPasswordSchema,
+  googleCredentialSchema,
+  isAllowedReturnPath,
+  loginSchema,
+  logoutSchema,
+  refreshSessionSchema,
+  acceptInvitationSchema,
+  invitationPreviewSchema,
+  registerParentSchema,
+  registerParentWithGoogleSchema,
+  resetPasswordSchema,
+} from './auth.js';
 export { registerCenterSchema, rejectCenterSchema } from './registration.js';
 export type { RegisterCenterPayload, RejectCenterPayload } from './registration.js';
-export type { LoginPayload, RefreshSessionPayload } from './auth.js';
+export type {
+  ForgotPasswordPayload,
+  GoogleCredentialPayload,
+  LoginPayload,
+  RefreshSessionPayload,
+  AcceptInvitationPayload,
+  InvitationPreviewPayload,
+  RegisterParentPayload,
+  RegisterParentWithGooglePayload,
+  ResetPasswordPayload,
+} from './auth.js';
 export {
   cancelPickupRequestSchema,
   createPickupRequestSchema,
@@ -20,20 +42,28 @@ export {
   classWriteSchema,
   enrollmentSchema,
   parentLinkSchema,
+  parentUpdateSchema,
   parentWriteSchema,
+  roomUpdateSchema,
+  roomWriteSchema,
   scheduleWriteSchema,
   studentWriteSchema,
   teacherAssignmentSchema,
+  teacherUpdateSchema,
   teacherWriteSchema,
 } from './directory.js';
 export type {
   ClassWrite,
   EnrollmentWrite,
   ParentLinkWrite,
+  ParentUpdate,
   ParentWrite,
+  RoomUpdate,
+  RoomWrite,
   ScheduleWrite,
   StudentWrite,
   TeacherAssignment,
+  TeacherUpdate,
   TeacherWrite,
 } from './directory.js';
 export { delayPreparationSchema, pickupTransitionSchema } from './pickup.js';

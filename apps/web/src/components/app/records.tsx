@@ -1,46 +1,63 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { staffGet, staffWrite } from '@/lib/api';
+import { staffFeedback } from './feedback';
 import { useDash } from './locale';
+import { useToast } from './toast';
 
 export function useRecords<T>(path: string) {
   const { text } = useDash();
+  const toast = useToast();
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState('');
-  const [notice, setNotice] = useState('');
   const [pending, setPending] = useState(false);
+  const request = useRef(0);
+  const busy = useRef(false);
 
   const reload = useCallback(() => {
+    if (!path) return;
+    const id = ++request.current;
     setError(null);
     staffGet<T>(path)
-      .then(setData)
-      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : text.actionFailed));
-  }, [path, text.actionFailed]);
+      .then((value) => {
+        if (request.current === id) setData(value);
+      })
+      .catch((caught: unknown) => {
+        if (request.current === id) setError(staffFeedback(caught, text, text.actionFailed));
+      });
+  }, [path, text]);
 
   useEffect(() => {
     reload();
   }, [reload]);
 
-  async function mutate(target: string, method: 'POST' | 'PATCH' | 'DELETE', body?: unknown): Promise<boolean> {
-    if (pending) return false;
+  const clearError = useCallback(() => setFormError(''), []);
+
+  async function mutate(target: string, method: 'POST' | 'PATCH' | 'DELETE', body?: unknown, success?: string): Promise<boolean> {
+    if (busy.current) return false;
+    busy.current = true;
     setPending(true);
     setFormError('');
     try {
       await staffWrite(target, method, body);
-      setNotice(text.saved);
+      const title = success ?? (method === 'DELETE' ? text.toastRemoved : method === 'POST' ? text.toastCreated : text.toastUpdated);
+      toast.success(title);
       reload();
       return true;
     } catch (caught) {
-      setFormError(caught instanceof Error ? caught.message : text.actionFailed);
+      const message = staffFeedback(caught, text);
+      setFormError(message);
+      toast.error(text.toastFailed, message === text.toastFailed ? undefined : message);
       return false;
     } finally {
+      busy.current = false;
       setPending(false);
     }
   }
 
-  return { data, error, formError, notice, pending, reload, mutate };
+  return { data, error, formError, pending, reload, mutate, clearError };
 }
 
 export function useAdmin(): boolean | null {

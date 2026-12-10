@@ -1,3 +1,8 @@
+# Development only. This file creates the local database named "wasli"
+# and injects development credentials. It is not a production deployment.
+# Do not change NODE_ENV to production here. Production must supply its own
+# environment and must not reuse these values or point at wasli_qa.
+# Required production variable names are listed in infrastructure/production.env.example.
 services:
   postgres:
     image: postgres:16-alpine
@@ -27,6 +32,7 @@ services:
       - "3001:3001"
     environment:
       NODE_ENV: development
+      WASLI_RUNTIME: development
       PORT: 3001
       DATABASE_URL: postgresql://wasli:wasli@postgres:5432/wasli?schema=public
       APP_DATABASE_URL: postgresql://wasli_app:wasli_app@postgres:5432/wasli?schema=public

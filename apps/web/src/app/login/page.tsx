@@ -2,62 +2,109 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
-import { login, pathForRoles, writeSession, type ApiError } from '@/lib/api';
+import { useEffect, useRef, useState } from 'react';
+import { AuthGate } from '@/components/auth/auth-gate';
+import { GoogleSignInButton } from '@/components/auth/google-button';
+import { TextField } from '@/components/auth/text-field';
+import { googleSignIn, login, pathForRoles, writeSession, type ApiError } from '@/lib/api';
+import { authFailureKind, loginFieldIssues, type AuthFailure, type FieldIssue } from '@/lib/auth-form';
 import '../auth.css';
 
 const copy = {
   fr: {
-    dir: 'ltr' as const,
-    lang: 'العربية',
-    kicker: 'À la sortie',
-    headline: 'La sortie des élèves, enfin organisée.',
-    support: 'Parents, enseignants et réception suivent la même file.',
-    caption: 'Aperçu d’interface. Les prénoms sont des exemples.',
-    file: 'File',
-    ready: 'Prêt',
-    preparing: 'Préparation',
-    klass: 'Maths 4e',
-    pickup: 'Sortie',
-    pickupBody: 'Amina est prête',
     title: 'Bon retour.',
     lede: 'Connectez-vous pour accéder à votre espace Wasli.',
     identifier: 'E-mail ou téléphone',
     password: 'Mot de passe',
+    policy: '8 à 128 caractères.',
     show: 'Afficher',
     hide: 'Masquer',
     submit: 'Se connecter',
     sending: 'Connexion…',
     create: 'Créer un centre',
-    invalid: 'Vérifiez l’identifiant et le mot de passe.',
+    parent: 'Invitation d’un centre',
+    forgot: 'Mot de passe oublié',
+    google: 'Continuer avec Google',
+    googleUnavailable: 'Google n’est pas configuré',
+    required: 'Ce champ est obligatoire.',
+    email: 'Adresse e-mail invalide.',
+    phone: 'Indiquez un numéro de téléphone.',
+    short: '3 caractères minimum.',
+    long: 'Texte trop long.',
+    passwordIssue: 'Le mot de passe compte de 8 à 128 caractères.',
+    credentials: 'Vérifiez l’identifiant et le mot de passe.',
+    disabled: 'Ce compte est désactivé.',
+    pending: 'Votre centre est en attente d’approbation.',
+    rejected: 'L’inscription du centre a été refusée.',
+    suspended: 'Ce centre est suspendu.',
+    googleMissing: 'Aucun compte Wasli n’est associé à ce compte Google.',
+    googleConflict: 'Ce compte est déjà associé à une autre identité Google.',
+    googleUnverified: 'L’adresse Google doit être vérifiée.',
+    googleFailed: 'La connexion Google a échoué.',
+    timeout: 'Le serveur met trop de temps à répondre.',
     failed: 'Connexion impossible.',
+    expired: 'Votre session a expiré. Connectez-vous à nouveau.',
   },
   ar: {
-    dir: 'rtl' as const,
-    lang: 'Français',
-    kicker: 'عند الخروج',
-    headline: 'خروج التلاميذ، بتنظيم أخيرًا.',
-    support: 'الأولياء والمعلمون والاستقبال يتابعون الصف نفسه.',
-    caption: 'معاينة للواجهة. الأسماء أمثلة.',
-    file: 'الصف',
-    ready: 'جاهز',
-    preparing: 'تحضير',
-    klass: 'رياضيات',
-    pickup: 'خروج',
-    pickupBody: 'أمينة جاهزة',
     title: 'مرحبًا بعودتك.',
     lede: 'سجّل الدخول للوصول إلى فضاء Wasli.',
     identifier: 'البريد أو الهاتف',
     password: 'كلمة السر',
+    policy: 'من 8 إلى 128 حرفًا.',
     show: 'إظهار',
     hide: 'إخفاء',
     submit: 'دخول',
     sending: 'جارٍ الدخول…',
     create: 'فتح مركز',
-    invalid: 'تحقق من المعرّف وكلمة السر.',
+    parent: 'دعوة من مركز',
+    forgot: 'نسيت كلمة السر',
+    google: 'المتابعة عبر Google',
+    googleUnavailable: 'Google غير مهيأ',
+    required: 'هذا الحقل إلزامي.',
+    email: 'البريد غير صالح.',
+    phone: 'أدخل رقم هاتف.',
+    short: '3 أحرف على الأقل.',
+    long: 'النص طويل جدًا.',
+    passwordIssue: 'كلمة السر من 8 إلى 128 حرفًا.',
+    credentials: 'تحقق من المعرّف وكلمة السر.',
+    disabled: 'هذا الحساب موقوف.',
+    pending: 'مركزك بانتظار الموافقة.',
+    rejected: 'رُفض تسجيل المركز.',
+    suspended: 'هذا المركز موقوف.',
+    googleMissing: 'لا يوجد حساب Wasli مرتبط بحساب Google هذا.',
+    googleConflict: 'هذا الحساب مرتبط بهوية Google أخرى.',
+    googleUnverified: 'يجب تأكيد بريد Google.',
+    googleFailed: 'تعذر الدخول عبر Google.',
+    timeout: 'الخادم يتأخر في الرد.',
     failed: 'تعذر الدخول.',
+    expired: 'انتهت الجلسة. سجّل الدخول من جديد.',
   },
 };
+
+function issueText(issue: FieldIssue | undefined, text: (typeof copy)[keyof typeof copy]): string | undefined {
+  if (issue === 'required') return text.required;
+  if (issue === 'email') return text.email;
+  if (issue === 'phone') return text.phone;
+  if (issue === 'short') return text.short;
+  if (issue === 'long') return text.long;
+  if (issue === 'password') return text.passwordIssue;
+  return undefined;
+}
+
+function failureText(kind: AuthFailure, text: (typeof copy)[keyof typeof copy], reason?: string | null): string {
+  const base = kind === 'credentials' ? text.credentials
+    : kind === 'disabled' ? text.disabled
+      : kind === 'pending' ? text.pending
+        : kind === 'rejected' ? text.rejected
+          : kind === 'suspended' ? text.suspended
+            : kind === 'google-missing' ? text.googleMissing
+              : kind === 'google-conflict' ? text.googleConflict
+                : kind === 'google-unverified' ? text.googleUnverified
+                  : kind === 'google' ? text.googleFailed
+                    : kind === 'timeout' ? text.timeout
+                      : text.failed;
+  return kind === 'rejected' && reason ? `${base} ${reason}` : base;
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -66,16 +113,22 @@ export default function LoginPage() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
+  const [touched, setTouched] = useState<{ identifier?: boolean; password?: boolean }>({});
+  const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
+  const issues = loginFieldIssues(identifier, password);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('expired') === '1') setError(text.expired);
+  }, [text.expired]);
+  const invalid = Boolean(issues.identifier || issues.password);
 
   async function submit(): Promise<void> {
     if (pendingRef.current) return;
-    if (identifier.trim().length < 3 || password.length < 8) {
-      setError(text.invalid);
-      return;
-    }
+    setSubmitted(true);
+    if (invalid) return;
     pendingRef.current = true;
     setPending(true);
     setError(null);
@@ -85,67 +138,80 @@ export default function LoginPage() {
       router.push(pathForRoles(session.user.roles));
     } catch (caught) {
       const failure = caught as ApiError;
-      const reason = failure.rejectionReason ? ` ${failure.rejectionReason}` : '';
-      setError(failure instanceof Error ? `${failure.message}${reason}` : text.failed);
+      setError(failureText(authFailureKind(failure), text, failure.rejectionReason));
       pendingRef.current = false;
       setPending(false);
     }
   }
 
+  function signInWithGoogle(credential: string, nonce: string): void {
+    if (pendingRef.current) return;
+    pendingRef.current = true;
+    setPending(true);
+    setError(null);
+    void googleSignIn(credential, nonce)
+      .then((session) => {
+        writeSession(session);
+        router.push(pathForRoles(session.user.roles));
+      })
+      .catch((caught: unknown) => {
+        const failure = caught as ApiError;
+        setError(failureText(authFailureKind(failure), text, failure.rejectionReason));
+        pendingRef.current = false;
+        setPending(false);
+      });
+  }
+
   return (
-    <main className={text.dir === 'rtl' ? 'ax ax-gate rtl' : 'ax ax-gate'} lang={locale} dir={text.dir}>
-      <aside className="ax-gate-brand">
-        <div className="ax-brand-top">
-          <Link href="/" className="ax-logo"><span className="ax-mark">W</span> Wasli</Link>
-          <button className="ax-lang" type="button" onClick={() => { setLocale(locale === 'fr' ? 'ar' : 'fr'); setError(null); }}>{text.lang}</button>
+    <AuthGate locale={locale} onLocale={() => { setLocale(locale === 'fr' ? 'ar' : 'fr'); setError(null); }}>
+      <form
+        className="ax-gate-form"
+        noValidate
+        aria-busy={pending}
+        onSubmit={(event) => { event.preventDefault(); void submit(); }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || event.target instanceof HTMLButtonElement) return;
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        <h2>{text.title}</h2>
+        <p className="ax-lede">{text.lede}</p>
+        <TextField
+          label={text.identifier}
+          dir="ltr"
+          autoComplete="username"
+          value={identifier}
+          message={issueText((submitted || touched.identifier) ? issues.identifier : undefined, text)}
+          onBlur={() => setTouched((current) => ({ ...current, identifier: true }))}
+          onChange={(value) => { setIdentifier(value); setError(null); }}
+        />
+        <TextField
+          label={text.password}
+          type="password"
+          dir="ltr"
+          autoComplete="current-password"
+          value={password}
+          hint={text.policy}
+          message={issueText((submitted || touched.password) ? issues.password : undefined, text)}
+          reveal={{ shown: show, show: text.show, hide: text.hide, onToggle: () => setShow((value) => !value) }}
+          onBlur={() => setTouched((current) => ({ ...current, password: true }))}
+          onChange={(value) => { setPassword(value); setError(null); }}
+        />
+        <div className="ax-links">
+          <Link href="/forgot-password">{text.forgot}</Link>
+          <Link href="/register/parent">{text.parent}</Link>
         </div>
-        <div className="ax-gate-main">
-          <div className="ax-gate-copy">
-            <p className="ax-kicker">{text.kicker}</p>
-            <h1>{text.headline}</h1>
-            <p className="ax-gate-support">{text.support}</p>
-          </div>
-          <div className="ax-gate-art">
-            <div className="ax-stage" aria-hidden="true">
-              <article className="ax-queue">
-                <header><span>{text.file}</span><b>2</b></header>
-                <p className="ax-queue-class">{text.klass}</p>
-                <p className="ax-queue-row"><i>A</i><span>Amina<small>{text.klass}</small></span><em className="on">{text.ready}</em></p>
-                <p className="ax-queue-row"><i className="alt">Y</i><span>Youssef<small>{text.klass}</small></span><em>{text.preparing}</em></p>
-              </article>
-              <svg className="ax-gate-arrow" viewBox="0 0 72 28" aria-hidden="true">
-                <path d="M4 14h52M44 6l14 8-14 8" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              <article className="ax-pickup">
-                <p>{text.pickup}</p>
-                <strong>{text.pickupBody}</strong>
-                <span>{text.klass}</span>
-              </article>
-            </div>
-            <p className="ax-caption">{text.caption}</p>
-          </div>
-        </div>
-      </aside>
-      <section className="ax-gate-pane">
-        <form className="ax-gate-form" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
-          <h2>{text.title}</h2>
-          <p className="ax-lede">{text.lede}</p>
-          <label>
-            {text.identifier}
-            <input className="ax-field" dir="ltr" value={identifier} onChange={(event) => { setIdentifier(event.target.value); setError(null); }} autoComplete="username" />
-          </label>
-          <label>
-            <span className="ax-label-row">
-              {text.password}
-              <button className="ax-reveal" type="button" aria-pressed={show} onClick={() => setShow((value) => !value)}>{show ? text.hide : text.show}</button>
-            </span>
-            <input className="ax-field" dir="ltr" type={show ? 'text' : 'password'} value={password} onChange={(event) => { setPassword(event.target.value); setError(null); }} autoComplete="current-password" />
-          </label>
-          {error ? <p className="ax-error" role="alert">{error}</p> : null}
-          <button className="ax-btn" type="submit" disabled={pending}>{pending ? text.sending : text.submit}</button>
-          <Link className="ax-create" href="/register">{text.create}</Link>
-        </form>
-      </section>
-    </main>
+        {error ? <p className="ax-error" role="alert">{error}</p> : null}
+        <button className="ax-btn" type="submit" disabled={pending || invalid} aria-busy={pending}>{pending ? text.sending : text.submit}</button>
+        <GoogleSignInButton
+          label={text.google}
+          unavailable={text.googleUnavailable}
+          onError={() => setError(text.googleFailed)}
+          onCredential={signInWithGoogle}
+        />
+        <Link className="ax-create" href="/register">{text.create}</Link>
+      </form>
+    </AuthGate>
   );
 }

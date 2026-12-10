@@ -150,7 +150,7 @@ let course = await owner.class.findFirst({
 });
 if (!course) {
   course = await owner.class.create({
-    data: { centerId: center.id, name: 'Maths 4e', subject: 'Mathématiques', room: 'Salle 2' },
+    data: { centerId: center.id, name: 'Maths 4e', subject: 'Mathématiques' },
   });
 }
 const teaching = await owner.classTeacher.findFirst({
@@ -191,11 +191,11 @@ if (openSessions.length === 0) {
   });
 }
 
-console.log(`Parent ${parentEmail} / ${parentPassword}`);
-console.log(`Teacher ${teacherEmail} / ${teacherPassword}`);
-console.log(`Admin ${adminEmail} / ${adminPassword}`);
-console.log(`Reception ${receptionEmail} / ${receptionPassword}`);
-console.log(`Platform ${platformEmail} / ${platformPassword}`);
+console.log(`Parent ${parentEmail}`);
+console.log(`Teacher ${teacherEmail}`);
+console.log(`Admin ${adminEmail}`);
+console.log(`Reception ${receptionEmail}`);
+console.log(`Platform ${platformEmail}`);
 console.log(`Student ${student.firstName} ${student.lastName} at ${center.name}`);
 await owner.$disconnect();
 

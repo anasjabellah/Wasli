@@ -1,10 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useId, useState } from 'react';
+import { ClassMultiSelect } from '@/components/app/class-multi-select';
+import { birthIssue, focusInvalid, hasIssues, issueText, nameIssue, notesIssue, paintIssue, studentIssues, type Issue } from '@/components/app/form-rules';
 import { recordLabel } from '@/components/app/labels';
 import { useDash } from '@/components/app/locale';
 import { useAdmin, useRecords } from '@/components/app/records';
-import { ConfirmationDialog, DataTable, EmptyState, ErrorState, FilterBar, FormDialog, LoadingState, PageHeader, SearchBar } from '@/components/app/ui';
+import { DirectorySkeleton } from '@/components/app/skeleton';
+import { AreaInput, ConfirmationDialog, DataTable, EmptyState, ErrorState, FilterBar, FormDialog, PageHeader, RowAction, SearchBar, SelectInput, StatusBadge, TextInput } from '@/components/app/ui';
 
 type Student = {
   id: string;
@@ -18,10 +23,12 @@ type Student = {
 };
 type Course = { id: string; name: string; status: string };
 
-const empty = { firstName: '', lastName: '', dateOfBirth: '', status: 'ACTIVE', notes: '', classId: '' };
+const empty = { firstName: '', lastName: '', dateOfBirth: '', status: 'ACTIVE', notes: '', classIds: [] as string[] };
 
 export default function StudentsPage() {
   const { locale, text } = useDash();
+  const classLabelId = useId();
+  const router = useRouter();
   const admin = useAdmin();
   const [query, setQuery] = useState('');
   const [submitted, setSubmitted] = useState('');
@@ -30,8 +37,8 @@ export default function StudentsPage() {
   const [form, setForm] = useState(empty);
   const [editing, setEditing] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
-  const [selected, setSelected] = useState<Student | null>(null);
   const [archiveId, setArchiveId] = useState<string | null>(null);
+  const [issues, setIssues] = useState<Partial<Record<'firstName' | 'lastName' | 'dateOfBirth' | 'notes', Issue>>>({});
   const params = new URLSearchParams();
   if (submitted) params.set('q', submitted);
   if (status) params.set('status', status);
@@ -41,33 +48,51 @@ export default function StudentsPage() {
   const classes = useRecords<{ items: Course[] }>('/directory/classes');
 
   function edit(student?: Student): void {
+    setIssues({});
+    records.clearError();
     setEditing(student?.id ?? null);
-    setForm(student ? { firstName: student.firstName, lastName: student.lastName, dateOfBirth: student.dateOfBirth ?? '', status: student.status, notes: student.notes ?? '', classId: student.classes[0]?.id ?? '' } : empty);
+    setForm(student ? { firstName: student.firstName, lastName: student.lastName, dateOfBirth: student.dateOfBirth ?? '', status: student.status, notes: student.notes ?? '', classIds: student.classes.map((course) => course.id) } : empty);
     setOpen(true);
   }
 
-  async function save(event: React.FormEvent): Promise<void> {
+  async function save(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+    const formNode = event.currentTarget;
+    records.clearError();
+    const trimmed = { ...form, firstName: form.firstName.trim(), lastName: form.lastName.trim(), notes: form.notes.trim() };
+    setForm(trimmed);
+    const next = studentIssues(trimmed);
+    setIssues(next);
+    if (hasIssues(next)) {
+      requestAnimationFrame(() => focusInvalid(formNode));
+      return;
+    }
     const ok = await records.mutate(editing ? `/directory/students/${editing}` : '/directory/students', editing ? 'PATCH' : 'POST', {
-      firstName: form.firstName,
-      lastName: form.lastName,
-      dateOfBirth: form.dateOfBirth || null,
-      status: form.status,
-      notes: form.notes || null,
-      classId: form.classId || null,
-    });
+      firstName: trimmed.firstName,
+      lastName: trimmed.lastName,
+      dateOfBirth: trimmed.dateOfBirth || null,
+      status: trimmed.status,
+      notes: trimmed.notes || null,
+      classIds: trimmed.classIds,
+    }, editing ? text.studentUpdated : text.studentAdded);
     if (ok) setOpen(false);
   }
 
   if (records.error && !records.data) return <ErrorState message={records.error} retry={text.retry} onRetry={records.reload} />;
-  if (!records.data) return <LoadingState>{text.loading}</LoadingState>;
+  if (!records.data) {
+    return (
+      <>
+        <PageHeader title={text.pages['/app/students']} lede={text.studentsLede} />
+        <DirectorySkeleton label={text.loading} columns={5} filters={3} />
+      </>
+    );
+  }
 
   return (
     <>
-      <PageHeader title={text.pages['/app/students']}>
+      <PageHeader title={text.pages['/app/students']} lede={text.studentsLede}>
         {admin ? <button className="dk-btn" type="button" onClick={() => edit()}>{text.newStudent}</button> : null}
       </PageHeader>
-      {records.notice ? <p className="dk-note" role="status">{records.notice}</p> : null}
       <FilterBar>
         <SearchBar label={text.search} placeholder={text.search} value={query} onChange={setQuery} onSubmit={() => setSubmitted(query.trim())} />
         <select aria-label={text.status} value={status} onChange={(event) => setStatus(event.target.value)}>
@@ -87,48 +112,35 @@ export default function StudentsPage() {
           rows={records.data.items.map((student) => ({
             id: student.id,
             cells: [
-              `${student.firstName} ${student.lastName}`,
-              student.classes.map((course) => course.name).join(', ') || text.unavailable,
+              <Link key={student.id} className="dk-name-link" title={`${student.firstName} ${student.lastName}`} href={`/app/students/${student.id}`}>{student.firstName} {student.lastName}</Link>,
+              student.classes.map((course) => course.name).join(locale === 'ar' ? '، ' : ', ') || text.unavailable,
               student.parents.map((parent) => parent.name).join(', ') || text.unavailable,
-              recordLabel(student.status, locale),
+              <StatusBadge key={`${student.id}-status`} status={student.status} label={recordLabel(student.status, locale)} />,
               <span className="dk-row-actions" key={student.id}>
-                <button className="dk-btn ghost" type="button" onClick={() => setSelected(student)}>{text.details}</button>
-                {admin ? <button className="dk-btn ghost" type="button" onClick={() => edit(student)}>{text.edit}</button> : null}
-                {admin ? <button className="dk-btn ghost" type="button" onClick={() => setArchiveId(student.id)}>{text.archive}</button> : null}
+                <RowAction label={text.details} icon="view" onClick={() => router.push(`/app/students/${student.id}`)} />
+                {admin ? <RowAction label={text.edit} icon="edit" onClick={() => edit(student)} /> : null}
+                {admin ? <RowAction label={text.archive} icon="archive" danger onClick={() => setArchiveId(student.id)} /> : null}
               </span>,
             ],
           }))}
         />
       )}
-      {selected ? (
-        <section className="dk-panel-card">
-          <header><h2>{selected.firstName} {selected.lastName}</h2><button className="dk-btn ghost" type="button" onClick={() => setSelected(null)}>{text.cancel}</button></header>
-          <p>{text.birth}: {selected.dateOfBirth ?? text.unavailable}</p>
-          <p>{text.notes}: {selected.notes || text.unavailable}</p>
-          <p>{text.className}: {selected.classes.map((course) => course.name).join(', ') || text.unavailable}</p>
-          <p>{text.parent}: {selected.parents.map((parent) => `${parent.name} (${recordLabel(parent.relationship, locale)})`).join(', ') || text.unavailable}</p>
-        </section>
-      ) : null}
       <FormDialog open={open} title={editing ? text.edit : text.newStudent} onClose={() => setOpen(false)}>
-        <form className="dk-form" onSubmit={save}>
-          <label>{text.firstName}<input className="dk-field" required value={form.firstName} onChange={(event) => setForm({ ...form, firstName: event.target.value })} /></label>
-          <label>{text.lastName}<input className="dk-field" required value={form.lastName} onChange={(event) => setForm({ ...form, lastName: event.target.value })} /></label>
-          <label>{text.birth}<input className="dk-field" type="date" value={form.dateOfBirth} onChange={(event) => setForm({ ...form, dateOfBirth: event.target.value })} /></label>
-          <label>{text.status}
-            <select className="dk-field" value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}>
-              <option value="ACTIVE">{recordLabel('ACTIVE', locale)}</option>
-              <option value="INACTIVE">{recordLabel('INACTIVE', locale)}</option>
-            </select>
-          </label>
-          <label>{text.className}
-            <select className="dk-field" value={form.classId} onChange={(event) => setForm({ ...form, classId: event.target.value })}>
-              <option value="">{text.unavailable}</option>
-              {classes.data?.items.filter((course) => course.status === 'ACTIVE').map((course) => <option key={course.id} value={course.id}>{course.name}</option>)}
-            </select>
-          </label>
-          <label>{text.notes}<textarea className="dk-field" value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} /></label>
+        <form className="dk-form" noValidate onSubmit={save}>
+          <TextInput label={text.firstName} required value={form.firstName} error={issueText(issues.firstName, text)} onChange={(firstName) => { setForm((current) => ({ ...current, firstName })); setIssues((current) => paintIssue(current, 'firstName', nameIssue(firstName), false)); }} onBlur={(firstName) => setIssues((current) => paintIssue(current, 'firstName', nameIssue(firstName), true))} />
+          <TextInput label={text.lastName} required value={form.lastName} error={issueText(issues.lastName, text)} onChange={(lastName) => { setForm((current) => ({ ...current, lastName })); setIssues((current) => paintIssue(current, 'lastName', nameIssue(lastName), false)); }} onBlur={(lastName) => setIssues((current) => paintIssue(current, 'lastName', nameIssue(lastName), true))} />
+          <TextInput label={text.birth} type="date" dir="ltr" value={form.dateOfBirth} error={issueText(issues.dateOfBirth, text)} onChange={(dateOfBirth) => { setForm((current) => ({ ...current, dateOfBirth })); setIssues((current) => paintIssue(current, 'dateOfBirth', birthIssue(dateOfBirth), false)); }} onBlur={(dateOfBirth) => setIssues((current) => paintIssue(current, 'dateOfBirth', birthIssue(dateOfBirth), true))} />
+          <SelectInput label={text.status} value={form.status} onChange={(status) => setForm({ ...form, status })}>
+            <option value="ACTIVE">{recordLabel('ACTIVE', locale)}</option>
+            <option value="INACTIVE">{recordLabel('INACTIVE', locale)}</option>
+          </SelectInput>
+          <div>
+            <span className="dk-multi-label" id={classLabelId}>{text.assigned}</span>
+            <ClassMultiSelect labelId={classLabelId} options={classes.data?.items ?? []} value={form.classIds} loading={!classes.data && !classes.error} onChange={(classIds) => setForm((current) => ({ ...current, classIds }))} />
+          </div>
+          <AreaInput label={text.notes} value={form.notes} error={issueText(issues.notes, text)} onChange={(notes) => { setForm((current) => ({ ...current, notes })); setIssues((current) => paintIssue(current, 'notes', notesIssue(notes), false)); }} onBlur={(notes) => setIssues((current) => paintIssue(current, 'notes', notesIssue(notes), true))} />
           {records.formError ? <p className="dk-error" role="alert">{records.formError}</p> : null}
-          <button className="dk-btn" type="submit" disabled={records.pending}>{text.confirm}</button>
+          <button className="dk-btn" type="submit" disabled={records.pending} aria-busy={records.pending}>{records.pending ? text.loading : text.confirm}</button>
         </form>
       </FormDialog>
       <ConfirmationDialog
@@ -139,7 +151,7 @@ export default function StudentsPage() {
         cancelLabel={text.cancel}
         onClose={() => setArchiveId(null)}
         onConfirm={() => {
-          if (archiveId) void records.mutate(`/directory/students/${archiveId}`, 'DELETE').then((ok) => { if (ok) setArchiveId(null); });
+          if (archiveId) void records.mutate(`/directory/students/${archiveId}`, 'DELETE', undefined, text.studentArchived).then((ok) => { if (ok) setArchiveId(null); });
         }}
       />
     </>

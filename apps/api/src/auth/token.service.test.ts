@@ -17,8 +17,8 @@ function service(ttl = 900): TokenService {
 describe('access tokens', () => {
   it('round-trips the user id and rejects an expired token', () => {
     const tokens = service();
-    const issued = tokens.signAccessToken('6d9c0c3e-4e2a-4c1b-9d2a-0c5b8a7e6f11');
-    expect(tokens.verifyAccessToken(issued.token).userId).toBe('6d9c0c3e-4e2a-4c1b-9d2a-0c5b8a7e6f11');
-    expect(() => service(-60).verifyAccessToken(service(-60).signAccessToken('user').token)).toThrow();
+    const issued = tokens.signAccessToken('6d9c0c3e-4e2a-4c1b-9d2a-0c5b8a7e6f11', 'session-1');
+    expect(tokens.verifyAccessToken(issued.token)).toEqual({ userId: '6d9c0c3e-4e2a-4c1b-9d2a-0c5b8a7e6f11', sessionId: 'session-1' });
+    expect(() => service(-60).verifyAccessToken(service(-60).signAccessToken('user', 'session-1').token)).toThrow();
   });
 });

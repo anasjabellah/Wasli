@@ -7,6 +7,18 @@ datasource db {
   provider = "postgresql"
 }
 
+enum InvitationDeliveryState {
+  PENDING
+  DELIVERED
+  FAILED
+}
+
+enum InvitationJobStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
 enum UserStatus {
   ACTIVE
   INACTIVE
@@ -138,6 +150,7 @@ model User {
   memberships         CenterMembership[]
   refreshTokens       RefreshToken[]
   passwordResetTokens PasswordResetToken[]
+  googleIdentity      GoogleIdentity?
   pushTokens          PushToken[]
   parentLinks         ParentStudent[]      @relation("ParentUser")
   teachingAssignments ClassTeacher[]       @relation("TeacherUser")
@@ -147,6 +160,7 @@ model User {
   notifications       Notification[]
   auditLogs           AuditLog[]           @relation("AuditActor")
   reviewedCenters     Center[]             @relation("CenterReviewer")
+  invitations         CenterInvitation[]
 
   @@index([status])
   @@map("users")
@@ -183,10 +197,13 @@ model Center {
   classTeachers       ClassTeacher[]
   classEnrollments    ClassEnrollment[]
   classSchedules      ClassSchedule[]
+  rooms               Room[]
   pickupEvents        PickupEvent[]
   pickupVerifications PickupVerification[]
   notifications       Notification[]
   notificationOutbox  NotificationOutbox[]
+  invitations         CenterInvitation[]
+  invitationDeliveries InvitationDelivery[]
   auditLogs           AuditLog[]
   subscription        CenterSubscription?
 
@@ -243,6 +260,54 @@ model RefreshToken {
   @@map("refresh_tokens")
 }
 
+model CenterInvitation {
+  id        String           @id @default(uuid()) @db.Uuid
+  centerId  String           @map("center_id") @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  role      MembershipRole
+  tokenHash String           @unique @map("token_hash")
+  expiresAt DateTime         @map("expires_at")
+  usedAt        DateTime?                @map("used_at")
+  revokedAt     DateTime?                @map("revoked_at")
+  deliveryState InvitationDeliveryState  @default(PENDING) @map("delivery_state")
+  deliveredAt   DateTime?                @map("delivered_at")
+  createdAt     DateTime                 @default(now()) @map("created_at")
+
+  center   Center              @relation(fields: [centerId], references: [id])
+  user     User                @relation(fields: [userId], references: [id])
+  delivery InvitationDelivery?
+
+  @@index([userId])
+  @@index([centerId])
+  @@map("center_invitations")
+}
+
+model InvitationDelivery {
+  id             String               @id @default(uuid()) @db.Uuid
+  invitationId   String               @unique @map("invitation_id") @db.Uuid
+  centerId       String               @map("center_id") @db.Uuid
+  status         InvitationJobStatus  @default(PENDING)
+  recipientEmail String               @map("recipient_email")
+  centerName     String               @map("center_name")
+  role           MembershipRole
+  locale         String
+  attemptCount   Int                  @default(0) @map("attempt_count")
+  nextAttemptAt  DateTime             @default(now()) @map("next_attempt_at")
+  lastError      String?              @map("last_error")
+  messageId      String               @unique @map("message_id")
+  ciphertext     Bytes?
+  nonce          Bytes?
+  createdAt      DateTime             @default(now()) @map("created_at")
+  updatedAt      DateTime             @updatedAt @map("updated_at")
+
+  invitation CenterInvitation @relation(fields: [invitationId], references: [id])
+  center     Center           @relation(fields: [centerId], references: [id])
+
+  @@index([status, nextAttemptAt])
+  @@index([centerId])
+  @@map("invitation_deliveries")
+}
+
 model PasswordResetToken {
   id        String    @id @default(uuid()) @db.Uuid
   userId    String    @map("user_id") @db.Uuid
@@ -255,6 +320,19 @@ model PasswordResetToken {
 
   @@index([userId])
   @@map("password_reset_tokens")
+}
+
+model GoogleIdentity {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @map("user_id") @db.Uuid
+  subject   String   @unique
+  email     String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("google_identities")
 }
 
 model PushToken {
@@ -394,10 +472,28 @@ model ClassEnrollment {
   @@map("class_enrollments")
 }
 
+model Room {
+  id          String   @id @default(uuid()) @db.Uuid
+  centerId    String   @map("center_id") @db.Uuid
+  name        String
+  description String?
+  capacity    Int?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  center    Center          @relation(fields: [centerId], references: [id])
+  schedules ClassSchedule[]
+
+  @@index([centerId, isActive])
+  @@map("rooms")
+}
+
 model ClassSchedule {
   id             String    @id @default(uuid()) @db.Uuid
   centerId       String    @map("center_id") @db.Uuid
   classId        String    @map("class_id") @db.Uuid
+  roomId         String?   @map("room_id") @db.Uuid
   weekday        Weekday
   startTime      String    @map("start_time") @db.VarChar(5)
   endTime        String    @map("end_time") @db.VarChar(5)
@@ -409,10 +505,12 @@ model ClassSchedule {
 
   center   Center         @relation(fields: [centerId], references: [id])
   class    Class          @relation(fields: [classId], references: [id])
+  room     Room?          @relation(fields: [roomId], references: [id])
   sessions ClassSession[]
 
   @@unique([id, centerId])
   @@index([centerId, classId, weekday])
+  @@index([roomId])
   @@map("class_schedules")
 }
 
@@ -425,6 +523,7 @@ model ClassSession {
   scheduledEndAt DateTime      @map("scheduled_end_at")
   actualEndAt    DateTime?     @map("actual_end_at")
   status         SessionStatus @default(SCHEDULED)
+  sessionDate    DateTime?     @map("session_date") @db.Date
   createdAt      DateTime      @default(now()) @map("created_at")
   updatedAt      DateTime      @updatedAt @map("updated_at")
   deletedAt      DateTime?     @map("deleted_at")
@@ -435,6 +534,7 @@ model ClassSession {
   pickupRequests PickupRequest[]
 
   @@unique([id, centerId])
+  @@unique([scheduleId, sessionDate])
   @@index([centerId, startsAt])
   @@index([centerId, scheduledEndAt])
   @@index([classId, startsAt])

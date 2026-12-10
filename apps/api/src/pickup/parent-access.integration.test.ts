@@ -103,6 +103,30 @@ beforeAll(async () => {
       lastName: 'Teacher',
     },
   });
+  const outsider = await owner.user.create({
+    data: {
+      email: `${nonce}-outsider@example.com`,
+      passwordHash,
+      firstName: 'Karim',
+      lastName: 'Outsider',
+    },
+  });
+  const reception = await owner.user.create({
+    data: {
+      email: `${nonce}-reception@example.com`,
+      passwordHash,
+      firstName: 'Sara',
+      lastName: 'Reception',
+    },
+  });
+  const foreignAdmin = await owner.user.create({
+    data: {
+      email: `${nonce}-foreign@example.com`,
+      passwordHash,
+      firstName: 'Yasmin',
+      lastName: 'Foreign',
+    },
+  });
   const disabled = await owner.user.create({
     data: {
       email: `${nonce}-disabled@example.com`,
@@ -113,7 +137,7 @@ beforeAll(async () => {
     },
   });
   parentAId = parentA.id;
-  userIds.push(parentA.id, parentB.id, teacher.id, disabled.id);
+  userIds.push(parentA.id, parentB.id, teacher.id, outsider.id, reception.id, foreignAdmin.id, disabled.id);
 
   const centerA = await owner.center.create({
     data: { name: 'Centre Test', slug: `${nonce}-a`, city: 'Casablanca', addressLine: '12 rue des Écoles' },
@@ -128,6 +152,9 @@ beforeAll(async () => {
       { centerId: centerA.id, userId: parentA.id, role: 'PARENT' },
       { centerId: centerA.id, userId: parentB.id, role: 'PARENT' },
       { centerId: centerA.id, userId: teacher.id, role: 'TEACHER' },
+      { centerId: centerA.id, userId: outsider.id, role: 'TEACHER' },
+      { centerId: centerA.id, userId: reception.id, role: 'RECEPTION' },
+      { centerId: centerB.id, userId: foreignAdmin.id, role: 'CENTER_ADMIN' },
     ],
   });
 
@@ -479,6 +506,108 @@ it('keeps a failed handover PIN attempt and completes handover only with the par
   const queue = await call('/operations/queue', { token: teacher.accessToken });
   expect(queue.status).toBe(200);
   expect(JSON.stringify(queue.body)).not.toContain(disclosed.pin ?? '');
+});
+
+it('completes a reception handover and rejects invalid, expired, reused, and unauthorized attempts', async () => {
+  const parent = await login(`${nonce}-a@example.com`);
+  const teacher = await login(`${nonce}-teacher@example.com`);
+  const outsider = await login(`${nonce}-outsider@example.com`);
+  const reception = await login(`${nonce}-reception@example.com`);
+  const foreign = await login(`${nonce}-foreign@example.com`);
+
+  const created = await call('/pickup-requests', {
+    method: 'POST',
+    token: parent.accessToken,
+    body: { studentId: aminaId },
+  });
+  expect(created.status).toBe(201);
+  const requestId = pickupOf(created).id;
+  expect(pickupOf(created).status).toBe('NOTIFIED');
+
+  expect((await call(`/pickup-requests/${requestId}/prepare`, { method: 'POST', token: outsider.accessToken })).status).toBe(404);
+  expect((await call(`/pickup-requests/${requestId}/prepare`, { method: 'POST', token: foreign.accessToken })).status).toBe(404);
+  expect((await call(`/pickup-requests/${requestId}/verify-handover`, { method: 'POST', token: parent.accessToken, body: { pin: '123456' } })).status).toBe(404);
+  expect((await call(`/pickup-requests/${requestId}/prepare`, { method: 'POST', token: teacher.accessToken })).status).toBe(201);
+  const delayed = await call(`/pickup-requests/${requestId}/delay`, {
+    method: 'POST',
+    token: teacher.accessToken,
+    body: { reason: 'Dernier exercice' },
+  });
+  expect(delayed.status).toBe(201);
+  expect((await call(`/pickup-requests/${requestId}/ready`, { method: 'POST', token: teacher.accessToken })).status).toBe(201);
+
+  const pin = pickupOf(await call(`/pickup-requests/${requestId}`, { token: parent.accessToken })).pin;
+  expect(pin).toMatch(/^\d{6}$/);
+  const wrongPin = pin === '000000' ? '111111' : '000000';
+  expect((await call(`/pickup-requests/${requestId}/verify-handover`, { method: 'POST', token: reception.accessToken, body: { pin: wrongPin } })).status).toBe(401);
+
+  await owner.pickupVerification.updateMany({
+    where: { pickupRequestId: requestId },
+    data: { attemptCount: 5 },
+  });
+  const limited = await call(`/pickup-requests/${requestId}/verify-handover`, {
+    method: 'POST',
+    token: reception.accessToken,
+    body: { pin },
+  });
+  expect(limited.status).toBe(403);
+
+  await owner.pickupVerification.updateMany({
+    where: { pickupRequestId: requestId },
+    data: { attemptCount: 1, expiresAt: new Date(Date.now() - 60_000) },
+  });
+  const expired = await call(`/pickup-requests/${requestId}/verify-handover`, {
+    method: 'POST',
+    token: reception.accessToken,
+    body: { pin },
+  });
+  expect(expired.status).toBe(409);
+
+  await owner.pickupVerification.updateMany({
+    where: { pickupRequestId: requestId },
+    data: { expiresAt: new Date(Date.now() + 10 * 60_000) },
+  });
+  const handed = await call(`/pickup-requests/${requestId}/verify-handover`, {
+    method: 'POST',
+    token: reception.accessToken,
+    body: { pin },
+  });
+  expect(handed.status).toBe(201);
+  expect(pickupOf(handed).status).toBe('HANDED_OVER');
+  expect(pickupOf(handed).pin).toBeNull();
+
+  const reused = await call(`/pickup-requests/${requestId}/verify-handover`, {
+    method: 'POST',
+    token: reception.accessToken,
+    body: { pin },
+  });
+  expect(reused.status).toBe(409);
+
+  const events = await owner.pickupEvent.findMany({ where: { pickupRequestId: requestId }, orderBy: { createdAt: 'asc' } });
+  expect(events.map((event) => event.type)).toEqual(expect.arrayContaining(['CREATED', 'NOTIFIED', 'PREPARING', 'DELAYED', 'READY', 'HANDED_OVER']));
+  const audit = await owner.auditLog.findFirst({ where: { entityId: requestId, action: 'pickup.handed_over' } });
+  expect(audit?.actorUserId).toBeTruthy();
+  const parentView = pickupOf(await call(`/pickup-requests/${requestId}`, { token: parent.accessToken }));
+  expect(parentView.status).toBe('HANDED_OVER');
+  expect(parentView.pin).toBeNull();
+  const overview = await call('/operations/overview', { token: reception.accessToken });
+  expect(overview.status).toBe(200);
+  expect(Number((overview.body?.counts as Record<string, number> | undefined)?.HANDED_OVER ?? 0)).toBeGreaterThan(0);
+  expect(JSON.stringify(overview.body)).not.toContain(pin ?? '');
+
+  const next = await call('/pickup-requests', { method: 'POST', token: parent.accessToken, body: { studentId: aminaId } });
+  expect(next.status).toBe(201);
+  const nextId = pickupOf(next).id;
+  expect((await call(`/pickup-requests/${nextId}/prepare`, { method: 'POST', token: teacher.accessToken })).status).toBe(201);
+  expect((await call(`/pickup-requests/${nextId}/ready`, { method: 'POST', token: teacher.accessToken })).status).toBe(201);
+  const nextPin = pickupOf(await call(`/pickup-requests/${nextId}`, { token: parent.accessToken })).pin ?? '';
+  const [first, second] = await Promise.all([
+    call(`/pickup-requests/${nextId}/verify-handover`, { method: 'POST', token: reception.accessToken, body: { pin: nextPin } }),
+    call(`/pickup-requests/${nextId}/verify-handover`, { method: 'POST', token: reception.accessToken, body: { pin: nextPin } }),
+  ]);
+  const statuses = [first.status, second.status].sort();
+  expect(statuses).toEqual([201, 409]);
+  expect(await owner.pickupRequest.count({ where: { id: nextId, status: 'HANDED_OVER' } })).toBe(1);
 });
 
 it('rotates a refresh token and rejects it after logout', async () => {

@@ -9,6 +9,27 @@ export type ScheduleWindow = {
   teacherIds: string[];
 };
 
+export type RoomWindow = {
+  id: string;
+  roomId: string | null;
+  weekday: string;
+  startTime: string;
+  endTime: string;
+  effectiveFrom: string;
+  effectiveUntil: string | null;
+};
+
+export function roomScheduleConflict(candidate: RoomWindow, existing: RoomWindow[]): boolean {
+  if (!candidate.roomId) return false;
+  return existing.some((other) =>
+    other.id !== candidate.id
+    && other.roomId === candidate.roomId
+    && other.weekday === candidate.weekday
+    && clocksOverlap(candidate.startTime, candidate.endTime, other.startTime, other.endTime)
+    && datesOverlap(candidate.effectiveFrom, candidate.effectiveUntil, other.effectiveFrom, other.effectiveUntil),
+  );
+}
+
 export function scheduleConflict(
   candidate: ScheduleWindow,
   existing: ScheduleWindow[],

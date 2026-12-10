@@ -1,68 +1,90 @@
 import type { ParentChild, ParentPickup } from '@wasli/shared';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
-import type { ReactNode } from 'react';
+import { Redirect, useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCopy, useDirection, useLocale } from '../i18n';
 import { parentApi } from '../lib/api';
+import { ACTIVE } from '../pickup-status';
 import { useSession } from '../session/session';
 import { colors } from '../theme';
-import { ACTIVE } from '../pickup-status';
-import { Body, Button, Card, Eyebrow, Failure, LoadingBlock, Page, Title } from '../ui';
+import { Body, Button, Card, Eyebrow, Failure, LoadingBlock, Page, StatusPill, Title } from '../ui';
 
 export default function HomeScreen() {
   const copy = useCopy();
-  const { text } = useDirection();
+  const { text, row } = useDirection();
   const { toggle } = useLocale();
   const router = useRouter();
-  const { user, logout } = useSession();
+  const { status, user, logout } = useSession();
   const [children, setChildren] = useState<ParentChild[] | null>(null);
   const [requests, setRequests] = useState<ParentPickup[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
+  const pending = useRef(false);
+  const loaded = useRef(false);
+  const hasActive = useRef(false);
 
-  const load = useCallback(async () => {
-    setError(null);
-    setLoading(true);
+  const load = useCallback(async (initial: boolean) => {
+    if (pending.current) {
+      return;
+    }
+    pending.current = true;
+    if (initial) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const [childResult, pickupResult] = await Promise.all([parentApi.children(), parentApi.pickups()]);
+      const active = pickupResult.requests.filter((request) => ACTIVE.includes(request.status));
       setChildren(childResult.children);
-      setRequests(pickupResult.requests.filter((request) => ACTIVE.includes(request.status)));
+      setRequests(active);
+      hasActive.current = active.length > 0 || childResult.children.some((child) => child.activePickup !== null);
+      loaded.current = true;
+      setError(null);
     } catch (caught) {
-      setError(caught);
+      if (!loaded.current) {
+        setError(caught);
+      }
     } finally {
+      pending.current = false;
       setLoading(false);
     }
   }, []);
 
   useFocusEffect(
     useCallback(() => {
-      void load();
-    }, [load]),
+      if (status !== 'ready') {
+        return undefined;
+      }
+      void load(!loaded.current);
+      const timer = setInterval(() => {
+        if (hasActive.current) {
+          void load(false);
+        }
+      }, 5_000);
+      return () => clearInterval(timer);
+    }, [load, status]),
   );
+
+  if (status === 'anonymous') {
+    return <Redirect href="/login" />;
+  }
 
   const active = requests ?? [];
 
   return (
     <Page>
-      <ViewRow>
+      <View style={[row, { justifyContent: 'space-between', alignItems: 'center' }]}>
         <Eyebrow>{copy.product}</Eyebrow>
         <Button label={copy.language} onPress={toggle} tone="quiet" />
-      </ViewRow>
+      </View>
       <Title>{user ? `${copy.welcome} ${user.firstName}` : copy.welcome}</Title>
-      <Card>
-        <Text style={[text, { color: colors.muted }]}>{copy.parentAccount}</Text>
-        <Body>{user ? `${user.firstName} ${user.lastName}` : ''}</Body>
-        <Body>{user?.email ?? ''}</Body>
-        {user?.phone ? <Body>{user.phone}</Body> : null}
-      </Card>
-      <ViewRow>
+      <View style={[row, { gap: 12, flexWrap: 'wrap' }]}>
         <Button label={copy.notifications} onPress={() => router.push('/notifications')} tone="quiet" />
         <Button label={copy.history} onPress={() => router.push('/history')} tone="quiet" />
         <Button label={copy.parentAccount} onPress={() => router.push('/profile')} tone="quiet" />
-      </ViewRow>
+      </View>
       {loading && !children ? <LoadingBlock /> : null}
-      {error ? <Failure error={error} onRetry={() => void load()} /> : null}
+      {error && !children ? <Failure error={error} onRetry={() => void load(true)} /> : null}
       <Text style={[text, { fontSize: 22, fontWeight: '700', color: colors.ink }]}>{copy.children}</Text>
       {children && children.length === 0 ? (
         <Card>
@@ -70,14 +92,14 @@ export default function HomeScreen() {
         </Card>
       ) : null}
       {children?.map((child) => (
-        <Pressable key={child.id} accessibilityRole="button" onPress={() => router.push(`/students/${child.id}`)}>
+        <Pressable key={child.id} accessibilityRole="button" onPress={() => router.push(`/students/${child.id}`)} style={styles.hit}>
           <Card>
             <Text style={[text, { fontSize: 20, fontWeight: '700', color: colors.ink }]}>
               {child.firstName} {child.lastName}
             </Text>
             <Body>{child.className ?? copy.noClass}</Body>
             <Body>{child.center.name}</Body>
-            {child.activePickup ? <Body>{copy.statuses[child.activePickup.status]}</Body> : null}
+            {child.activePickup ? <StatusPill status={child.activePickup.status} /> : null}
           </Card>
         </Pressable>
       ))}
@@ -88,10 +110,11 @@ export default function HomeScreen() {
         </Card>
       ) : null}
       {active.map((request) => (
-        <Pressable key={request.id} accessibilityRole="button" onPress={() => router.push(`/pickups/${request.id}`)}>
+        <Pressable key={request.id} accessibilityRole="button" onPress={() => router.push(`/pickups/${request.id}`)} style={styles.hit}>
           <Card>
-            <Body>{request.studentName}</Body>
-            <Body>{copy.statuses[request.status]}</Body>
+            <Text style={[text, { fontSize: 18, fontWeight: '700', color: colors.ink }]}>{request.studentName}</Text>
+            <Body>{request.className ?? copy.noClass}</Body>
+            <StatusPill status={request.status} />
           </Card>
         </Pressable>
       ))}
@@ -100,7 +123,6 @@ export default function HomeScreen() {
   );
 }
 
-function ViewRow({ children }: { children: ReactNode }) {
-  const { row } = useDirection();
-  return <View style={[row, { gap: 12, flexWrap: 'wrap' }]}>{children}</View>;
-}
+const styles = {
+  hit: { minHeight: 48 },
+};

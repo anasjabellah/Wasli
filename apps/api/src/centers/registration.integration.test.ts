@@ -19,6 +19,7 @@ const centerIds: string[] = [];
 let app: INestApplication;
 let base = '';
 let teacherToken = '';
+let platformToken = '';
 
 async function call(path: string, options: { method?: string; token?: string; body?: unknown } = {}) {
   const response = await fetch(`${base}${path}`, {
@@ -61,6 +62,11 @@ beforeAll(async () => {
   await owner.centerMembership.create({
     data: { centerId: holder.id, userId: teacher.id, role: 'TEACHER', status: 'ACTIVE' },
   });
+  const platform = await owner.user.create({
+    data: { email: `${nonce}-platform@example.com`, passwordHash, firstName: 'Platform', lastName: 'Admin' },
+  });
+  userIds.push(platform.id);
+  await owner.centerMembership.create({ data: { userId: platform.id, role: 'PLATFORM_ADMIN', status: 'ACTIVE' } });
 
   app = await NestFactory.create(AppModule, { logger: false });
   app.setGlobalPrefix('api/v1');
@@ -75,6 +81,12 @@ beforeAll(async () => {
   });
   expect(teacherLogin.status).toBe(200);
   teacherToken = String(teacherLogin.body?.accessToken);
+  const platformLogin = await call('/auth/login', {
+    method: 'POST',
+    body: { identifier: `${nonce}-platform@example.com`, password },
+  });
+  expect(platformLogin.status).toBe(200);
+  platformToken = String(platformLogin.body?.accessToken);
 }, 60_000);
 
 afterAll(async () => {
@@ -117,13 +129,24 @@ it('rejects an incomplete registration without creating a center', async () => {
   expect(await owner.center.count({ where: { email: { contains: nonce } } })).toBe(before);
 });
 
-it('registers an active center and lets its administrator open the dashboard', async () => {
+it('requires platform approval before a new center administrator can log in', async () => {
   const created = await call('/centers/registrations', { method: 'POST', body: registration('atlas') });
   expect(created.status).toBe(201);
-  expect(created.body?.status).toBe('ACTIVE');
+  expect(created.body?.status).toBe('PENDING_APPROVAL');
   const centerId = String(created.body?.centerId);
-  const stored = await owner.center.findUnique({ where: { id: centerId } });
-  expect(stored?.status).toBe('ACTIVE');
+  expect((await owner.center.findUnique({ where: { id: centerId } }))?.status).toBe('PENDING_APPROVAL');
+
+  const pendingLogin = await call('/auth/login', {
+    method: 'POST',
+    body: { identifier: `${nonce}-atlas@example.com`, password },
+  });
+  expect(pendingLogin.status).toBe(403);
+  expect(pendingLogin.body?.code).toBe('CENTER_PENDING');
+  expect(pendingLogin.body?.accessToken).toBeUndefined();
+
+  const detail = await call(`/platform/centers/${centerId}`, { token: platformToken });
+  expect(detail.status).toBe(200);
+  expect(detail.body?.status).toBe('PENDING_APPROVAL');
 
   const duplicate = await call('/centers/registrations', {
     method: 'POST',
@@ -131,12 +154,14 @@ it('registers an active center and lets its administrator open the dashboard', a
   });
   expect(duplicate.status).toBe(409);
   expect(duplicate.body?.code).toBe('EMAIL_IN_USE');
-  expect(await owner.user.count({ where: { email: `${nonce}-atlas@example.com` } })).toBe(1);
 
-  const denied = await call(`/platform/centers/${centerId}/approve`, { method: 'POST', token: teacherToken, body: {} });
-  expect(denied.status).toBe(403);
-  const anonymous = await call(`/platform/centers/${centerId}/approve`, { method: 'POST', body: {} });
-  expect(anonymous.status).toBe(401);
+  expect((await call(`/platform/centers/${centerId}/approve`, { method: 'POST', token: teacherToken, body: {} })).status).toBe(403);
+  expect((await call(`/platform/centers/${centerId}/approve`, { method: 'POST', body: {} })).status).toBe(401);
+
+  const approved = await call(`/platform/centers/${centerId}/approve`, { method: 'POST', token: platformToken, body: {} });
+  expect(approved.status).toBe(201);
+  expect(approved.body?.status).toBe('ACTIVE');
+  expect((await owner.center.findUnique({ where: { id: centerId } }))?.status).toBe('ACTIVE');
 
   const login = await call('/auth/login', {
     method: 'POST',
@@ -148,11 +173,60 @@ it('registers an active center and lets its administrator open the dashboard', a
   if (!user || typeof user !== 'object' || !('roles' in user) || typeof accessToken !== 'string') {
     throw new Error('Expected an active center session');
   }
-  const roles = (user as { roles: string[] }).roles;
-  expect(roles).toContain('CENTER_ADMIN');
+  expect((user as { roles: string[] }).roles).toContain('CENTER_ADMIN');
   const students = await call('/operations/students', { token: accessToken });
   expect(students.status).toBe(200);
-  expect(JSON.stringify(students.body)).not.toContain('Amina');
+
+  const rejectedRegistration = await call('/centers/registrations', { method: 'POST', body: registration('refused') });
+  expect(rejectedRegistration.status).toBe(201);
+  const rejectedId = String(rejectedRegistration.body?.centerId);
+  const rejected = await call(`/platform/centers/${rejectedId}/reject`, {
+    method: 'POST',
+    token: platformToken,
+    body: { reason: 'Dossier incomplet' },
+  });
+  expect(rejected.status).toBe(201);
+  expect(rejected.body?.status).toBe('REJECTED');
+  const storedRejection = await owner.center.findUnique({ where: { id: rejectedId } });
+  expect(storedRejection?.status).toBe('REJECTED');
+  expect(storedRejection?.rejectionReason).toBe('Dossier incomplet');
+  const rejectedLogin = await call('/auth/login', {
+    method: 'POST',
+    body: { identifier: `${nonce}-refused@example.com`, password },
+  });
+  expect(rejectedLogin.status).toBe(403);
+  expect(rejectedLogin.body?.code).toBe('CENTER_REJECTED');
+  expect(rejectedLogin.body?.accessToken).toBeUndefined();
+});
+
+it('keeps an already active center able to log in', async () => {
+  const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
+  const user = await owner.user.create({
+    data: { email: `${nonce}-existing@example.com`, passwordHash, firstName: 'Existing', lastName: 'Admin' },
+  });
+  const center = await owner.center.create({
+    data: {
+      name: `Existing ${nonce}`,
+      slug: `existing-${nonce}`,
+      email: `centre-${nonce}-existing@example.com`,
+      status: 'ACTIVE',
+    },
+  });
+  userIds.push(user.id);
+  centerIds.push(center.id);
+  await owner.centerMembership.create({
+    data: { centerId: center.id, userId: user.id, role: 'CENTER_ADMIN', status: 'ACTIVE' },
+  });
+  const login = await call('/auth/login', {
+    method: 'POST',
+    body: { identifier: `${nonce}-existing@example.com`, password },
+  });
+  expect(login.status).toBe(200);
+  expect((login.body?.user as { roles: string[] }).roles).toContain('CENTER_ADMIN');
+  const approved = await call(`/platform/centers/${center.id}/approve`, { method: 'POST', token: platformToken, body: {} });
+  expect(approved.status).toBe(409);
+  expect(approved.body?.code).toBe('CENTER_NOT_PENDING');
+  expect((await owner.center.findUnique({ where: { id: center.id } }))?.status).toBe('ACTIVE');
 });
 
 it('rolls back a colliding registration so only one account remains', async () => {

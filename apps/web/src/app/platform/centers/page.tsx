@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { clearSession, readSession, staffGet, staffPost } from '@/lib/api';
+import { logoutSession, readSession, staffGet, staffPost, type ApiError } from '@/lib/api';
 
 type CenterRow = { id: string; name: string; city: string | null; status: string; createdAt: string };
 type CenterDetail = CenterRow & {
@@ -22,6 +22,9 @@ export default function PlatformCentersPage() {
   const [rows, setRows] = useState<CenterRow[] | null>(null);
   const [status, setStatus] = useState<(typeof filters)[number]>('PENDING_APPROVAL');
   const [selected, setSelected] = useState<CenterDetail | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [detailState, setDetailState] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [detailError, setDetailError] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -40,7 +43,7 @@ export default function PlatformCentersPage() {
     setError(null);
     staffGet<{ items: CenterRow[] }>(`/platform/centers${next ? `?status=${next}` : ''}`)
       .then((data) => setRows(data.items))
-      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Erreur'));
+      .catch(() => setError('Impossible de charger les centres.'));
   }
 
   useEffect(() => {
@@ -48,20 +51,41 @@ export default function PlatformCentersPage() {
   }, [status]);
 
   async function open(id: string): Promise<void> {
-    const detail = await staffGet<CenterDetail>(`/platform/centers/${id}`);
-    setSelected(detail);
-    setReason('');
+    setDetailId(id);
+    setDetailState('loading');
+    setDetailError(null);
+    setSelected(null);
+    try {
+      const detail = await staffGet<CenterDetail>(`/platform/centers/${id}`);
+      setSelected(detail);
+      setReason('');
+      setDetailState('idle');
+    } catch (caught) {
+      const failure = caught as ApiError;
+      setDetailState('error');
+      if (failure.status === 401) setDetailError('Session expirée.');
+      else if (failure.status === 404) setDetailError('Centre introuvable.');
+      else setDetailError('Détail indisponible.');
+    }
   }
 
   async function decide(kind: 'approve' | 'reject'): Promise<void> {
     if (!selected) return;
+    if (kind === 'reject' && reason.trim().length === 0) {
+      setError('Indiquez un motif.');
+      return;
+    }
+    if (kind === 'reject' && reason.trim().length > 500) {
+      setError('Texte trop long.');
+      return;
+    }
     setError(null);
     try {
       await staffPost(`/platform/centers/${selected.id}/${kind}`, kind === 'reject' ? { reason } : {});
       setSelected(null);
       load();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Action impossible');
+      setError('Action impossible.');
     }
   }
 
@@ -69,7 +93,7 @@ export default function PlatformCentersPage() {
     <main className="wrap" style={{ paddingTop: 28, paddingBottom: 64 }}>
       <header className="nav">
         <Link href="/" className="brand"><span className="mark">W</span> Wasli</Link>
-        <button className="btn soft" type="button" onClick={() => { clearSession(); router.replace('/login'); }}>Déconnexion</button>
+        <button className="btn soft" type="button" onClick={() => { void logoutSession().finally(() => router.replace('/login')); }}>Déconnexion</button>
       </header>
       <h1>Centres</h1>
       <div className="hero-actions">
@@ -91,6 +115,13 @@ export default function PlatformCentersPage() {
           </article>
         ))}
       </div>
+      {detailState === 'loading' ? <p>Chargement du détail…</p> : null}
+      {detailState === 'error' ? (
+        <section className="card stack" style={{ marginTop: 18 }}>
+          <p className="error">{detailError ?? 'Détail indisponible.'}</p>
+          {detailId ? <button className="btn soft" type="button" onClick={() => void open(detailId)}>Réessayer</button> : null}
+        </section>
+      ) : null}
       {selected ? (
         <section className="card stack" style={{ marginTop: 18 }}>
           <h2>{selected.name}</h2>

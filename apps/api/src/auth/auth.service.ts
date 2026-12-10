@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import type { MembershipRole } from '@wasli/shared';
+import type { RegisterParentPayload } from '@wasli/validation';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuthContext } from './auth.types.js';
@@ -48,35 +49,23 @@ export class AuthService {
       if (user.status !== 'ACTIVE') {
         throw new ForbiddenException({ code: 'ACCOUNT_DISABLED', message: 'Ce compte est désactivé.' });
       }
+      return this.finish(tx, user, meta, 'password');
+    }).then((result) => this.present(result));
+  }
 
-      const memberships = await this.activeMemberships(tx, user.id);
-      if (memberships.length === 0) {
-        await this.assertCenterIsOpen(tx, user.id);
+  async registerParent(_input: RegisterParentPayload): Promise<{ status: 'registered' }> {
+    throw new ForbiddenException({ code: 'REGISTRATION_CLOSED', message: 'Un centre doit vous inviter.' });
+  }
+
+  async establishSession(userId: string, meta: RequestMeta, channel: 'password' | 'google') {
+    const result = await this.prisma.withPlatformAccess(async (tx) => {
+      const user = await tx.user.findFirst({ where: { id: userId, deletedAt: null } });
+      if (!user || user.status !== 'ACTIVE') {
+        throw new ForbiddenException({ code: 'ACCOUNT_DISABLED', message: 'Ce compte est désactivé.' });
       }
-      const session = await this.issue(tx, user.id, meta);
-      await tx.auditLog.create({
-        data: {
-          actorUserId: user.id,
-          centerId: memberships.find((membership) => membership.centerId)?.centerId ?? null,
-          action: 'auth.login',
-          entityType: 'user',
-          entityId: user.id,
-          metadata: { channel: 'password' },
-        },
-      });
-      return { ...session, user: this.contextFrom(user, memberships) };
-    }).then((result) => ({
-      ...result,
-      user: {
-        id: result.user.userId,
-        email: result.user.email,
-        firstName: result.user.firstName,
-        lastName: result.user.lastName,
-        phone: result.user.phone,
-        locale: result.user.locale,
-        roles: result.user.roles,
-      },
-    }));
+      return this.finish(tx, user, meta, channel);
+    });
+    return this.present(result);
   }
 
   async refresh(refreshToken: string, meta: RequestMeta) {
@@ -125,13 +114,18 @@ export class AuthService {
   }
 
   async authenticateAccessToken(accessToken: string): Promise<AuthContext> {
-    const { userId } = this.tokens.verifyAccessToken(accessToken);
+    const { userId, sessionId } = this.tokens.verifyAccessToken(accessToken);
     return this.prisma.withPlatformAccess(async (tx) => {
+      const session = await tx.refreshToken.findFirst({ where: { id: sessionId, userId } });
+      if (!session || session.revokedAt || session.expiresAt <= new Date()) {
+        throw new UnauthorizedException({ code: 'SESSION_EXPIRED', message: 'Session expirée.' });
+      }
       const user = await tx.user.findFirst({ where: { id: userId, deletedAt: null } });
       if (!user || user.status !== 'ACTIVE') {
         throw new ForbiddenException({ code: 'ACCOUNT_DISABLED', message: 'Ce compte est désactivé.' });
       }
       const memberships = await this.activeMemberships(tx, user.id);
+      if (memberships.length === 0) await this.assertCenterIsOpen(tx, user.id);
       return this.contextFrom(user, memberships);
     });
   }
@@ -184,9 +178,8 @@ export class AuthService {
   }
 
   private async issue(tx: Prisma.TransactionClient, userId: string, meta: RequestMeta) {
-    const access = this.tokens.signAccessToken(userId);
     const refresh = this.tokens.createRefreshToken();
-    await tx.refreshToken.create({
+    const stored = await tx.refreshToken.create({
       data: {
         userId,
         tokenHash: refresh.tokenHash,
@@ -194,12 +187,59 @@ export class AuthService {
         userAgent: meta.userAgent?.slice(0, 240),
         ipAddress: meta.ip?.slice(0, 64),
       },
+      select: { id: true },
     });
+    const access = this.tokens.signAccessToken(userId, stored.id);
     return {
       accessToken: access.token,
       accessTokenExpiresAt: access.expiresAt.toISOString(),
       refreshToken: refresh.token,
       refreshTokenExpiresAt: refresh.expiresAt.toISOString(),
+    };
+  }
+
+  private async finish(
+    tx: Prisma.TransactionClient,
+    user: { id: string; email: string; firstName: string; lastName: string; phone: string | null; locale: string },
+    meta: RequestMeta,
+    channel: 'password' | 'google',
+  ) {
+    const memberships = await this.activeMemberships(tx, user.id);
+    if (memberships.length === 0) {
+      await this.assertCenterIsOpen(tx, user.id);
+    }
+    const session = await this.issue(tx, user.id, meta);
+    await tx.auditLog.create({
+      data: {
+        actorUserId: user.id,
+        centerId: memberships.find((membership) => membership.centerId)?.centerId ?? null,
+        action: 'auth.login',
+        entityType: 'user',
+        entityId: user.id,
+        metadata: { channel },
+      },
+    });
+    return { ...session, user: this.contextFrom(user, memberships) };
+  }
+
+  private present(result: {
+    accessToken: string;
+    accessTokenExpiresAt: string;
+    refreshToken: string;
+    refreshTokenExpiresAt: string;
+    user: AuthContext;
+  }) {
+    return {
+      ...result,
+      user: {
+        id: result.user.userId,
+        email: result.user.email,
+        firstName: result.user.firstName,
+        lastName: result.user.lastName,
+        phone: result.user.phone,
+        locale: result.user.locale,
+        roles: result.user.roles,
+      },
     };
   }
 

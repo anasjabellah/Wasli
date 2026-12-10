@@ -49,7 +49,7 @@ const copy = {
       ['Application parent', 'En service', '« Je suis arrivé », suivi du statut, code seulement à l’étape prêt. Le push n’est pas branché.', 'parent'],
       ['Tableau enseignant', 'En service', 'File de ses classes : préparer, retarder avec un motif, marquer prêt.', 'teacher'],
       ['Tableau réception', 'En service', 'File du centre, recherche, et vérification du code avant la sortie.', 'desk'],
-      ['Administration', 'Partiel', 'Élèves, parents, classes et historique lus dans la base. La création depuis l’écran n’existe pas encore.', 'admin'],
+      ['Administration', 'En service', 'Le tableau du centre crée et met à jour les élèves, les parents, les enseignants, les classes et les horaires.', 'admin'],
     ],
     howTitle: 'Cinq étapes, une seule file.',
     steps: [
@@ -66,7 +66,7 @@ const copy = {
       ['Coordination enseignant', 'En service', 'Préparer, retarder et marquer prêt depuis la file de la classe.'],
       ['Réception', 'En service', 'La réception voit la file du centre et confirme la remise.'],
       ['Vérification du code', 'En service', 'Six chiffres, montrés au parent seulement quand l’élève est prêt.'],
-      ['Élèves et parents', 'Partiel', 'Les listes affichent les enregistrements existants. L’écriture depuis l’écran n’est pas encore là.'],
+      ['Élèves et parents', 'En service', 'Le centre crée les élèves, les parents et leurs liens depuis le tableau de bord.'],
     ],
     centersTitle: 'Pour les centres.',
     centers: [
@@ -125,7 +125,7 @@ const copy = {
       ['تطبيق ولي الأمر', 'يعمل', '«لقد وصلت»، تتبع الحالة، والرمز فقط عند الجاهزية. الدفع غير موصول.', 'parent'],
       ['لوحة المعلم', 'يعمل', 'صف أقسامه: تحضير، تأخير بسبب، تعليم جاهز.', 'teacher'],
       ['لوحة الاستقبال', 'يعمل', 'صف المركز، البحث، والتحقق من الرمز قبل الخروج.', 'desk'],
-      ['الإدارة', 'جزئي', 'تلاميذ وأولياء وأقسام وسجل من قاعدة البيانات. الإنشاء من الشاشة غير متاح بعد.', 'admin'],
+      ['الإدارة', 'يعمل', 'لوحة المركز تنشئ وتحدّث التلاميذ والأولياء والمعلمين والأقسام والمواعيد.', 'admin'],
     ],
     howTitle: 'خمس خطوات، وصف واحد.',
     steps: [
@@ -142,7 +142,7 @@ const copy = {
       ['تنسيق المعلم', 'يعمل', 'تحضير وتأخير وتعليم جاهز من صف القسم.'],
       ['الاستقبال', 'يعمل', 'يرى الاستقبال صف المركز ويؤكد التسليم.'],
       ['التحقق من الرمز', 'يعمل', 'ستة أرقام تُعرض لولي الأمر فقط عند الجاهزية.'],
-      ['التلاميذ والأولياء', 'جزئي', 'القوائم تعرض السجلات الموجودة. الكتابة من الشاشة غير متاحة بعد.'],
+      ['التلاميذ والأولياء', 'يعمل', 'ينشئ المركز التلاميذ والأولياء وروابطهم من لوحة الإدارة.'],
     ],
     centersTitle: 'للمراكز.',
     centers: [

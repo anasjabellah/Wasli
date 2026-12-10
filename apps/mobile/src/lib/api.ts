@@ -97,6 +97,10 @@ export const parentApi = {
     request<AuthSession>('/auth/refresh', { method: 'POST', auth: false, body: { refreshToken } }),
   logout: (refreshToken: string) =>
     request<null>('/auth/logout', { method: 'POST', auth: false, body: { refreshToken } }),
+  forgotPassword: (email: string) =>
+    request<{ status: 'accepted' }>('/auth/password/forgot', { method: 'POST', auth: false, body: { email } }),
+  resetPassword: (token: string, password: string, confirmPassword: string) =>
+    request<{ status: 'reset' }>('/auth/password/reset', { method: 'POST', auth: false, body: { token, password, confirmPassword } }),
   children: () => request<{ children: ParentChild[] }>('/parents/me/children'),
   child: (studentId: string) => request<{ child: ParentChild }>(`/parents/me/children/${studentId}`),
   createPickup: (studentId: string) =>
