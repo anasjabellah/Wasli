@@ -71,11 +71,18 @@ export class AuthService {
   async refresh(refreshToken: string, meta: RequestMeta) {
     const tokenHash = hashToken(refreshToken);
     const result = await this.prisma.withPlatformAccess(async (tx) => {
-      const stored = await tx.refreshToken.findUnique({ where: { tokenHash } });
-      if (!stored || stored.revokedAt || stored.expiresAt <= new Date()) {
+      const now = new Date();
+      const claimed = await tx.refreshToken.updateMany({
+        where: { tokenHash, revokedAt: null, expiresAt: { gt: now } },
+        data: { revokedAt: now },
+      });
+      if (claimed.count !== 1) {
         throw new UnauthorizedException({ code: 'SESSION_EXPIRED', message: 'Session expirée.' });
       }
-      await tx.refreshToken.update({ where: { id: stored.id }, data: { revokedAt: new Date() } });
+      const stored = await tx.refreshToken.findUnique({ where: { tokenHash } });
+      if (!stored) {
+        throw new UnauthorizedException({ code: 'SESSION_EXPIRED', message: 'Session expirée.' });
+      }
       const user = await tx.user.findFirst({
         where: { id: stored.userId, deletedAt: null, status: 'ACTIVE' },
       });
