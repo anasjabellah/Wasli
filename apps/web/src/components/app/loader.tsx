@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { staffGet } from '@/lib/api';
+import { readSession, staffGet } from '@/lib/api';
 import { staffFeedback } from './feedback';
 import { useDash } from './locale';
 import { ErrorState } from './ui';
@@ -25,6 +25,7 @@ export function Remote<T>({
 
   useEffect(() => {
     let active = true;
+    if (!readSession()) return () => { active = false; };
     setLoading(true);
     setError(null);
     staffGet<T>(path)
@@ -43,7 +44,7 @@ export function Remote<T>({
   }, [path, attempt, text]);
 
   useEffect(() => {
-    if (!refreshMs) return undefined;
+    if (!refreshMs || !readSession()) return undefined;
     const timer = window.setInterval(() => {
       staffGet<T>(path)
         .then(setData)

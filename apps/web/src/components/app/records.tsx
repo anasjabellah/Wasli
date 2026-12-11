@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { staffGet, staffWrite } from '@/lib/api';
+import { readSession, staffGet, staffWrite } from '@/lib/api';
 import { staffFeedback } from './feedback';
 import { useDash } from './locale';
 import { useToast } from './toast';
@@ -30,6 +30,7 @@ export function useRecords<T>(path: string) {
   }, [path, text]);
 
   useEffect(() => {
+    if (!readSession()) return;
     reload();
   }, [reload]);
 

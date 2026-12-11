@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { dashCopy, type DashLocale, type DashText } from './copy';
+import { applyDocumentLocale, localeStorageKey, parseDashLocale, writeLocaleCookie } from './locale-preference';
 
 type DashContextValue = {
   locale: DashLocale;
@@ -10,21 +11,38 @@ type DashContextValue = {
 };
 
 const DashContext = createContext<DashContextValue | null>(null);
-const storageKey = 'wasli.dash.locale';
 
-export function DashProvider({ initial, children }: { initial: DashLocale; children: ReactNode }) {
-  const [locale, setLocaleState] = useState<DashLocale>(initial);
+function rememberLocale(locale: DashLocale): void {
+  window.sessionStorage.setItem(localeStorageKey, locale);
+  writeLocaleCookie(locale);
+  applyDocumentLocale(locale);
+}
+
+export function DashProvider({ initial, preference, children }: { initial: DashLocale; preference: DashLocale | null; children: ReactNode }) {
+  const [locale, setLocaleState] = useState<DashLocale>(preference ?? initial);
   useEffect(() => {
-    const stored = window.sessionStorage.getItem(storageKey);
-    if (stored === 'ar' || stored === 'fr') setLocaleState(stored);
-  }, []);
+    const stored = parseDashLocale(window.sessionStorage.getItem(localeStorageKey));
+    if (stored) {
+      rememberLocale(stored);
+      setLocaleState(stored);
+      return;
+    }
+    if (preference) {
+      window.sessionStorage.setItem(localeStorageKey, preference);
+      applyDocumentLocale(preference);
+      setLocaleState(preference);
+      return;
+    }
+    applyDocumentLocale(initial);
+    setLocaleState(initial);
+  }, [initial, preference]);
 
   const value = useMemo<DashContextValue>(
     () => ({
       locale,
       text: dashCopy[locale],
       setLocale: (next) => {
-        window.sessionStorage.setItem(storageKey, next);
+        rememberLocale(next);
         setLocaleState(next);
       },
     }),

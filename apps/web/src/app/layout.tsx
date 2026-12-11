@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Caveat, IBM_Plex_Sans_Arabic, Inter, Nunito } from 'next/font/google';
+import Script from 'next/script';
 import './globals.css';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-latin' });
@@ -18,8 +19,33 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr" className={`${inter.variable} ${display.variable} ${script.variable} ${arabic.variable}`}>
-      <body>{children}</body>
+    <html lang="fr" className={`${inter.variable} ${display.variable} ${script.variable} ${arabic.variable}`} suppressHydrationWarning>
+      <body>
+        <Script id="wasli-locale" strategy="beforeInteractive">{`
+          (function () {
+            try {
+              var key = 'wasli.dash.locale';
+              var stored = null;
+              try { stored = window.sessionStorage.getItem(key); } catch (e) {}
+              if (stored === 'ar' || stored === 'fr') document.cookie = key + '=' + stored + '; Path=/; SameSite=Lax';
+              var locale = stored === 'ar' || stored === 'fr' ? stored : null;
+              if (!locale) {
+                var prefix = key + '=';
+                var parts = document.cookie ? document.cookie.split('; ') : [];
+                for (var i = 0; i < parts.length; i++) {
+                  if (parts[i].indexOf(prefix) === 0) { locale = parts[i].slice(prefix.length); break; }
+                }
+              }
+              var path = location.pathname;
+              if (locale !== 'ar' && locale !== 'fr') return;
+              if (path !== '/app' && path.indexOf('/app/') !== 0) return;
+              document.documentElement.lang = locale;
+              document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
+            } catch (e) {}
+          })();
+        `}</Script>
+        {children}
+      </body>
     </html>
   );
 }

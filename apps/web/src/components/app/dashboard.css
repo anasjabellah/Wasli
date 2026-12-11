@@ -37,7 +37,7 @@
   background: var(--blue);
 }
 .dk:not(:has(.dk-side))::before { display: none; }
-.dk.rtl { direction: rtl; font-family: var(--font-arabic), var(--font-latin), sans-serif; }
+.dk.rtl, html[dir='rtl'] .dk { direction: rtl; font-family: var(--font-arabic), var(--font-latin), sans-serif; }
 
 .dk-side {
   position: sticky;
@@ -1077,8 +1077,8 @@ html:has(.dk-toasts) .dk-dialog { max-height: min(90dvh, calc(100dvh - 160px)); 
     transform: translateX(-105%);
     transition: transform 180ms ease;
   }
-  .dk.rtl .dk-side { transform: translateX(105%); }
-  .dk[data-nav='open'] .dk-side { transform: translateX(0); }
+  .dk.rtl .dk-side, html[dir='rtl'] .dk-side { transform: translateX(105%); }
+  .dk[data-nav='open'] .dk-side, html[dir='rtl'] .dk[data-nav='open'] .dk-side { transform: translateX(0); }
   .dk[data-nav='open'] .dk-scrim { display: block; position: fixed; inset: 0; z-index: 19; background: rgba(17, 21, 47, 0.4); border: 0; }
   .dk-icon-btn.dk-menu { display: inline-flex; }
   .dk-logo span, .dk-nav a span, .dk-identity .dk-btn span { display: inline; }

@@ -10,7 +10,7 @@ import { dashCopy, type DashLocale } from './copy';
 import { formatDay } from './labels';
 import { Icon, type IconName } from './icons';
 import { DashProvider, useDash } from './locale';
-import { DashboardSkeleton, Skeleton } from './skeleton';
+import { Skeleton } from './skeleton';
 import { ToastProvider, ToastViewport } from './toast';
 import { ConfirmationDialog, EmptyState } from './ui';
 import './dashboard.css';
@@ -29,7 +29,7 @@ const links: { href: string; roles: AccountProfile['roles'][number][]; icon: Ico
   { href: '/app/settings', roles: ['CENTER_ADMIN', 'TEACHER', 'RECEPTION', 'PARENT'], icon: 'settings' },
 ];
 
-export function AppFrame({ children }: { children: ReactNode }) {
+export function AppFrame({ children, preference }: { children: ReactNode; preference: DashLocale | null }) {
   const router = useRouter();
   const pathname = usePathname();
   const [user, setUser] = useState<AccountProfile | null>(null);
@@ -58,34 +58,15 @@ export function AppFrame({ children }: { children: ReactNode }) {
     setUser(session.user);
   }, [pathname, router]);
 
-  if (!user) {
-    return (
-      <div className="dk" aria-busy="true" aria-label={dashCopy.fr.loading}>
-        <aside className="dk-side" aria-hidden="true">
-          <div className="dk-logo"><span className="dk-mark">W</span><span>Wasli</span></div>
-          <nav className="dk-nav">
-            {Array.from({ length: 8 }, (_, index) => <Skeleton key={index} className="dk-skel-nav" />)}
-          </nav>
-        </aside>
-        <div className="dk-workspace">
-          <header className="dk-top" aria-hidden="true"><Skeleton className="dk-skel-heading" /></header>
-          <section className="dk-content">
-            <DashboardSkeleton label={dashCopy.fr.loading} />
-          </section>
-        </div>
-      </div>
-    );
-  }
-
-  const initial: DashLocale = user.locale === 'ar' ? 'ar' : 'fr';
+  const initial: DashLocale = preference ?? (user?.locale === 'ar' ? 'ar' : 'fr');
   return (
-    <DashProvider initial={initial}>
+    <DashProvider initial={initial} preference={preference}>
       <FrameBody user={user}>{children}</FrameBody>
     </DashProvider>
   );
 }
 
-function FrameBody({ user, children }: { user: AccountProfile; children: ReactNode }) {
+function FrameBody({ user, children }: { user: AccountProfile | null; children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { locale, text, setLocale } = useDash();
@@ -93,15 +74,15 @@ function FrameBody({ user, children }: { user: AccountProfile; children: ReactNo
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [today, setToday] = useState('');
   const [centerName, setCenterName] = useState('');
-  const visible = links.filter((link) => link.roles.some((role) => user.roles.includes(role)));
-  const admin = user.roles.includes('CENTER_ADMIN');
+  const visible = user ? links.filter((link) => link.roles.some((role) => user.roles.includes(role))) : [];
+  const admin = user?.roles.includes('CENTER_ADMIN') ?? false;
   const ordered = admin ? visible : [...visible].sort((left, right) => Number(right.href === '/app/pickups') - Number(left.href === '/app/pickups'));
-  const staff = user.roles.some((role) => role === 'CENTER_ADMIN' || role === 'TEACHER' || role === 'RECEPTION');
+  const staff = user?.roles.some((role) => role === 'CENTER_ADMIN' || role === 'TEACHER' || role === 'RECEPTION') ?? false;
   const section = (Object.keys(text.pages) as (keyof typeof text.pages)[])
     .filter((key) => key !== '/app' && (pathname === key || pathname.startsWith(`${key}/`)))
     .sort((left, right) => right.length - left.length)[0] ?? '/app';
   const title = text.pages[section];
-  const roleLine = user.roles.map((role) => text.roles[role] ?? role).join(text.dir === 'rtl' ? '، ' : ' · ');
+  const roleLine = user ? user.roles.map((role) => text.roles[role] ?? role).join(text.dir === 'rtl' ? '، ' : ' · ') : '';
   useEffect(() => {
     setToday(formatDay(new Date(), locale));
   }, [locale]);
@@ -121,7 +102,7 @@ function FrameBody({ user, children }: { user: AccountProfile; children: ReactNo
       .catch(() => undefined);
     return () => controller.abort();
   }, [staff]);
-  const initials = `${user.firstName.charAt(0)}${user.lastName.charAt(0)}`.toUpperCase();
+  const initials = user ? `${user.firstName.charAt(0)}${user.lastName.charAt(0)}`.toUpperCase() : '';
 
   function logout(): void {
     void logoutSession().finally(() => router.replace('/login'));
@@ -129,9 +110,9 @@ function FrameBody({ user, children }: { user: AccountProfile; children: ReactNo
 
   return (
     <ToastProvider>
-    <div className={text.dir === 'rtl' ? 'dk rtl' : 'dk'} lang={locale} dir={text.dir} data-nav={navOpen ? 'open' : 'closed'}>
-      <button className="dk-scrim" type="button" aria-label={text.closeNav} onClick={() => setNavOpen(false)} />
-      <aside className="dk-side">
+    <div className={text.dir === 'rtl' ? 'dk rtl' : 'dk'} lang={locale} dir={text.dir} data-nav={navOpen ? 'open' : 'closed'} aria-busy={user ? undefined : true} aria-label={user ? undefined : text.loading}>
+      {user ? <button className="dk-scrim" type="button" aria-label={text.closeNav} onClick={() => setNavOpen(false)} /> : null}
+      {user ? <aside className="dk-side">
         <Link href="/app" className="dk-logo" onClick={() => setNavOpen(false)}>
           <span className="dk-mark">W</span>
           <span>Wasli</span>
@@ -161,9 +142,16 @@ function FrameBody({ user, children }: { user: AccountProfile; children: ReactNo
             <span>{text.logout}</span>
           </button>
         </div>
-      </aside>
+      </aside> : (
+        <aside className="dk-side" aria-hidden="true">
+          <div className="dk-logo"><span className="dk-mark">W</span><span>Wasli</span></div>
+          <nav className="dk-nav">
+            {Array.from({ length: 8 }, (_, index) => <Skeleton key={index} className="dk-skel-nav" />)}
+          </nav>
+        </aside>
+      )}
       <div className="dk-workspace">
-        <header className="dk-top">
+        {user ? <header className="dk-top">
           <div className="dk-top-title">
             <button className="dk-icon-btn dk-menu" type="button" aria-label={text.openNav} onClick={() => setNavOpen(true)}>
               <Icon name="menu" />
@@ -188,17 +176,17 @@ function FrameBody({ user, children }: { user: AccountProfile; children: ReactNo
               </span>
             </div>
           </div>
-        </header>
+        </header> : <header className="dk-top" aria-hidden="true"><Skeleton className="dk-skel-heading" /></header>}
         <section className="dk-content">
-          {staff ? children : (
+          {user && !staff ? (
             <article className="dk-card">
               <h2>{text.parentOnlyTitle}</h2>
               <p className="dk-note">{text.parentOnly}</p>
             </article>
-          )}
+          ) : children}
         </section>
       </div>
-      <ConfirmationDialog
+      {user ? <ConfirmationDialog
         open={confirmLogout}
         title={text.logoutTitle}
         body={text.logoutBody}
@@ -206,7 +194,7 @@ function FrameBody({ user, children }: { user: AccountProfile; children: ReactNo
         cancelLabel={text.cancel}
         onConfirm={logout}
         onClose={() => setConfirmLogout(false)}
-      />
+      /> : null}
       <ToastViewport />
     </div>
     </ToastProvider>

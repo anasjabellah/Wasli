@@ -1,6 +1,6 @@
 'use client';
 
-import { ACTIVE_PICKUP_STATUSES, type StaffPickup } from '@wasli/shared';
+import { ACTIVE_PICKUP_STATUSES, type AccountProfile, type StaffPickup } from '@wasli/shared';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { activityLabel, formatClock, formatStamp, statusLabel } from '@/components/app/labels';
@@ -41,10 +41,12 @@ export default function OverviewPage() {
   const [data, setData] = useState<Overview | null>(null);
   const [directory, setDirectory] = useState<{ students: number; links: number; teachers: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const user = readSession()?.user;
+  const [user, setUser] = useState<AccountProfile | null>(null);
 
   function load(): void {
-    const admin = user?.roles.includes('CENTER_ADMIN') ?? false;
+    const current = readSession()?.user ?? null;
+    setUser(current);
+    const admin = current?.roles.includes('CENTER_ADMIN') ?? false;
     setError(null);
     staffGet<Overview>('/operations/overview')
       .then(async (overview) => {
