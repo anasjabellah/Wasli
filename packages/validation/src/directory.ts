@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ACADEMIC_LEVELS } from './academic-level.js';
 
 const personName = z.string().trim().min(1, 'Nom requis.').max(80);
 const email = z
@@ -25,6 +26,7 @@ export const studentWriteSchema = z.object({
     .nullable()
     .optional()
     .refine((value) => value == null || value <= todayIso(), 'La date ne peut pas être dans le futur.'),
+  academicLevel: z.enum(ACADEMIC_LEVELS).nullable().optional(),
   status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
   notes: notes.nullable().optional(),
   classId: z.string().uuid().nullable().optional(),

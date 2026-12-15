@@ -6,9 +6,10 @@ import { Icon } from '@/components/app/icons';
 import { recordLabel } from '@/components/app/labels';
 import { useDash } from '@/components/app/locale';
 import { useAdmin, useRecords } from '@/components/app/records';
-import { assignmentText, staffMembers, staffStatusLabel, visibleStaff, type StaffKind, type StaffMember } from '@/components/app/staff-directory';
+import { staffMembers, staffStatusLabel, visibleStaff, type StaffKind, type StaffMember } from '@/components/app/staff-directory';
 import { DirectorySkeleton } from '@/components/app/skeleton';
-import { ConfirmationDialog, DataTable, DetailsDialog, ErrorState, FilterBar, FormDialog, PageHeader, RowAction, SearchBar, SelectInput, StatusBadge, TextInput } from '@/components/app/ui';
+import { OverflowPills } from '@/components/app/overflow-pills';
+import { ConfirmationDialog, DataTable, DetailsDialog, ErrorState, FormDialog, PageHeader, PersonMark, RowAction, SearchBar, SelectInput, StatusBadge, TextInput } from '@/components/app/ui';
 
 type Teacher = {
   id: string;
@@ -28,6 +29,12 @@ type ReceptionAccount = {
   status: string;
 };
 type Course = { id: string; name: string; subject: string | null; status: string };
+
+function assignmentLabel(course: { classId: string; name: string }, subjectOf: (classId: string) => string | null | undefined): string {
+  const subject = subjectOf(course.classId)?.trim();
+  if (!subject || subject.localeCompare(course.name, undefined, { sensitivity: 'accent' }) === 0) return course.name;
+  return `${course.name} · ${subject}`;
+}
 
 const blank = { firstName: '', lastName: '', email: '', phone: '', status: 'ACTIVE' };
 
@@ -64,7 +71,6 @@ export default function TeachersPage() {
   const records = useRecords<{ items: Teacher[] }>(`/directory/teachers${submitted ? `?q=${encodeURIComponent(submitted)}` : ''}`);
   const reception = useRecords<{ items: ReceptionAccount[] }>('/directory/reception');
   const classes = useRecords<{ items: Course[] }>('/directory/classes');
-  const separator = locale === 'ar' ? '، ' : ', ';
   const statusLabels = { active: recordLabel('ACTIVE', locale), inactive: recordLabel('INACTIVE', locale), invited: text.staffInvitePending };
 
   function openCreate(): void {
@@ -138,39 +144,61 @@ export default function TeachersPage() {
   }
   if (!admin) return <ErrorState message={text.actionFailed} retry={text.retry} onRetry={() => undefined} />;
 
+  const roleLabel = role === 'TEACHER' ? text.roleTeacher : role === 'RECEPTION' ? text.roleReception : '';
+  const filters = [
+    submitted ? { key: 'q', label: submitted, clear: () => { setQuery(''); setSubmitted(''); } } : null,
+    roleLabel ? { key: 'role', label: roleLabel, clear: () => setRole('') } : null,
+    status ? { key: 'status', label: staffStatusLabel(status, statusLabels), clear: () => setStatus('') } : null,
+  ].filter((filter): filter is { key: string; label: string; clear: () => void } => filter !== null);
+
   return (
-    <div className="dk-staff">
+    <div className="dk-staff dk-roster-page">
       <PageHeader title={text.pages['/app/teachers']} lede={text.teachersLede}>
         <button className="dk-btn" type="button" onClick={openCreate}>+ {text.addMember}</button>
       </PageHeader>
-      <FilterBar>
-        <SearchBar label={text.search} placeholder={text.search} value={query} onChange={setQuery} onSubmit={() => setSubmitted(query.trim())} />
-        <select aria-label={text.roleColumn} value={role} onChange={(event) => setRole(event.target.value)}>
-          <option value="">{text.allRoles}</option>
-          <option value="TEACHER">{text.roleTeacher}</option>
-          <option value="RECEPTION">{text.roleReception}</option>
-        </select>
-        <select aria-label={text.status} value={status} onChange={(event) => setStatus(event.target.value)}>
-          <option value="">{text.allStatuses}</option>
-          <option value="ACTIVE">{recordLabel('ACTIVE', locale)}</option>
-          <option value="INVITED">{text.staffInvitePending}</option>
-          <option value="INACTIVE">{recordLabel('INACTIVE', locale)}</option>
-        </select>
-      </FilterBar>
+      <section className="dk-roster">
+        <div className="dk-roster-bar">
+          <SearchBar label={text.search} placeholder={text.search} value={query} onChange={setQuery} onSubmit={() => setSubmitted(query.trim())} />
+          <div className="dk-roster-filters dk-roster-filters-2">
+            <select className="dk-roster-select" aria-label={text.roleColumn} title={roleLabel || text.allRoles} value={role} onChange={(event) => setRole(event.target.value)}>
+              <option value="">{text.allRoles}</option>
+              <option value="TEACHER">{text.roleTeacher}</option>
+              <option value="RECEPTION">{text.roleReception}</option>
+            </select>
+            <select className="dk-roster-select" aria-label={text.status} title={status ? staffStatusLabel(status, statusLabels) : text.allStatuses} value={status} onChange={(event) => setStatus(event.target.value)}>
+              <option value="">{text.allStatuses}</option>
+              <option value="ACTIVE">{recordLabel('ACTIVE', locale)}</option>
+              <option value="INVITED">{text.staffInvitePending}</option>
+              <option value="INACTIVE">{recordLabel('INACTIVE', locale)}</option>
+            </select>
+          </div>
+        </div>
+        {filters.length > 0 ? (
+          <div className="dk-roster-chips">
+            {filters.map((filter) => (
+              <button key={filter.key} className="dk-filter-chip" type="button" onClick={filter.clear} aria-label={text.removeFilter.replaceAll('{label}', filter.label)}>
+                <span>{filter.label}</span>
+                <Icon name="close" size={14} />
+              </button>
+            ))}
+            <button className="dk-filter-clear" type="button" onClick={() => { setQuery(''); setSubmitted(''); setRole(''); setStatus(''); }}>{text.clearFilters}</button>
+          </div>
+        ) : null}
       <DataTable
         columns={[text.name, text.contact, text.roleColumn, text.status, text.assignments, text.actions]}
         empty={submitted || status || role ? text.noStaffMatch : text.noStaff}
         rows={visible.map((member) => {
           const teacher = member.kind === 'TEACHER' ? records.data?.items.find((item) => item.id === member.id) : undefined;
-          const assignments = assignmentText(member, subjectOf, { reception: text.receptionDuty, empty: text.noAssigned, separator });
           return {
             id: member.key,
             cells: [
-              `${member.firstName} ${member.lastName}`,
-              <span className="dk-stack-text" key={`${member.key}-contact`}><span dir="ltr">{member.email}</span>{member.phone ? <span dir="ltr">{member.phone}</span> : null}</span>,
+              <PersonMark key={`${member.key}-name`} name={`${member.firstName} ${member.lastName}`} seed={member.id} />,
+              <span className="dk-stack-text" key={`${member.key}-contact`}><span className="dk-contact" dir="ltr">{member.email}</span>{member.phone ? <span className="dk-contact" dir="ltr">{member.phone}</span> : null}</span>,
               <span className={member.kind === 'TEACHER' ? 'dk-role teacher' : 'dk-role reception'} key={`${member.key}-role`}>{member.kind === 'TEACHER' ? text.roleTeacher : text.roleReception}</span>,
               <StatusBadge key={`${member.key}-status`} status={member.status} label={staffStatusLabel(member.status, statusLabels)} />,
-              <span className="dk-assign" key={`${member.key}-work`} title={assignments}>{assignments}</span>,
+              member.kind === 'RECEPTION'
+                ? <span className="dk-class-pill" key={`${member.key}-work`}>{text.receptionDuty}</span>
+                : <OverflowPills key={`${member.key}-work`} items={member.classes.map((course) => ({ id: course.assignmentId, name: assignmentLabel(course, subjectOf) }))} empty={text.noAssigned} extraTemplate={text.moreClassesLabel} extraOne={text.moreClassesOne} listLabel={text.assignments} />,
               <span className="dk-row-actions" key={`${member.key}-actions`}>
                 {teacher ? <RowAction label={text.edit} icon="edit" onClick={() => openTeacher(teacher)} /> : <RowAction label={text.details} icon="view" onClick={() => setDetail(member)} />}
                 {teacher && teacher.status !== 'INACTIVE' ? <RowAction label={text.assignClass} icon="assign" onClick={() => { setAssignIssue(undefined); records.clearError(); setClassId(''); setAssignFor(teacher); }} /> : null}
@@ -180,6 +208,7 @@ export default function TeachersPage() {
           };
         })}
       />
+      </section>
       <DetailsDialog
         open={focus !== null}
         panelClass="dk-assign-sheet"

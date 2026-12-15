@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { logoutSession, readSession, staffGet } from '@/lib/api';
 import { staffFeedback } from './feedback';
-import { dashCopy, type DashLocale } from './copy';
+import { dashCopy, type DashLocale, type DashText } from './copy';
 import { formatDay } from './labels';
 import { Icon, type IconName } from './icons';
 import { DashProvider, useDash } from './locale';
@@ -14,6 +14,22 @@ import { Skeleton } from './skeleton';
 import { ToastProvider, ToastViewport } from './toast';
 import { ConfirmationDialog, EmptyState } from './ui';
 import './dashboard.css';
+
+function navLink(
+  link: { href: string; icon: IconName },
+  pathname: string,
+  pages: DashText['pages'],
+  onNavigate: () => void,
+) {
+  const name = link.href in pages ? pages[link.href as keyof DashText['pages']] : link.href;
+  const active = pathname === link.href || (link.href !== '/app' && pathname.startsWith(`${link.href}/`));
+  return (
+    <Link key={link.href} href={link.href} className={active ? 'active' : undefined} title={name} onClick={onNavigate}>
+      <Icon name={link.icon} />
+      <span>{name}</span>
+    </Link>
+  );
+}
 
 const links: { href: string; roles: AccountProfile['roles'][number][]; icon: IconName }[] = [
   { href: '/app', roles: ['CENTER_ADMIN', 'TEACHER', 'RECEPTION'], icon: 'overview' },
@@ -71,6 +87,7 @@ function FrameBody({ user, children }: { user: AccountProfile | null; children: 
   const pathname = usePathname();
   const { locale, text, setLocale } = useDash();
   const [navOpen, setNavOpen] = useState(false);
+  const [phoneNav, setPhoneNav] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [today, setToday] = useState('');
   const [centerName, setCenterName] = useState('');
@@ -78,14 +95,17 @@ function FrameBody({ user, children }: { user: AccountProfile | null; children: 
   const admin = user?.roles.includes('CENTER_ADMIN') ?? false;
   const ordered = admin ? visible : [...visible].sort((left, right) => Number(right.href === '/app/pickups') - Number(left.href === '/app/pickups'));
   const staff = user?.roles.some((role) => role === 'CENTER_ADMIN' || role === 'TEACHER' || role === 'RECEPTION') ?? false;
-  const section = (Object.keys(text.pages) as (keyof typeof text.pages)[])
-    .filter((key) => key !== '/app' && (pathname === key || pathname.startsWith(`${key}/`)))
-    .sort((left, right) => right.length - left.length)[0] ?? '/app';
-  const title = text.pages[section];
   const roleLine = user ? user.roles.map((role) => text.roles[role] ?? role).join(text.dir === 'rtl' ? '، ' : ' · ') : '';
   useEffect(() => {
     setToday(formatDay(new Date(), locale));
   }, [locale]);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 767px)');
+    const sync = () => setPhoneNav(media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
   useEffect(() => {
     if (!staff) return;
     const session = readSession();
@@ -112,24 +132,13 @@ function FrameBody({ user, children }: { user: AccountProfile | null; children: 
     <ToastProvider>
     <div className={text.dir === 'rtl' ? 'dk rtl' : 'dk'} lang={locale} dir={text.dir} data-nav={navOpen ? 'open' : 'closed'} aria-busy={user ? undefined : true} aria-label={user ? undefined : text.loading}>
       {user ? <button className="dk-scrim" type="button" aria-label={text.closeNav} onClick={() => setNavOpen(false)} /> : null}
-      {user ? <aside className="dk-side">
+      {user ? <aside className="dk-side" inert={phoneNav && !navOpen ? true : undefined} aria-hidden={phoneNav && !navOpen ? true : undefined}>
         <Link href="/app" className="dk-logo" onClick={() => setNavOpen(false)}>
           <span className="dk-mark">W</span>
           <span>Wasli</span>
         </Link>
         <nav className="dk-nav" aria-label={text.navLabel}>
-          {ordered.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              className={pathname === link.href || (link.href !== '/app' && pathname.startsWith(`${link.href}/`)) ? 'active' : undefined}
-              title={text.pages[link.href as keyof typeof text.pages]}
-              onClick={() => setNavOpen(false)}
-            >
-              <Icon name={link.icon} />
-              <span>{text.pages[link.href as keyof typeof text.pages]}</span>
-            </Link>
-          ))}
+          {ordered.map((link) => navLink(link, pathname, text.pages, () => setNavOpen(false)))}
         </nav>
         <div className="dk-identity">
           <span className="dk-avatar" aria-hidden="true">{initials}</span>
@@ -156,13 +165,9 @@ function FrameBody({ user, children }: { user: AccountProfile | null; children: 
             <button className="dk-icon-btn dk-menu" type="button" aria-label={text.openNav} onClick={() => setNavOpen(true)}>
               <Icon name="menu" />
             </button>
-            <div>
-              <h2>{title}</h2>
-              <small>
-                {centerName ? <span>{centerName}</span> : null}
-                {centerName && today ? <span>{text.dir === 'rtl' ? '، ' : ' · '}</span> : null}
-                {today ? <time dir={text.dir}>{today}</time> : null}
-              </small>
+            <div className="dk-top-context">
+              <p className="dk-top-center" title={centerName || undefined}>{centerName || text.navLabel}</p>
+              {today ? <small><time dir={text.dir}>{today}</time></small> : null}
             </div>
           </div>
           <div className="dk-top-actions">

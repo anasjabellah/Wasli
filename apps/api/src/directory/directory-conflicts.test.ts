@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { roomScheduleConflict, type RoomWindow } from './directory-conflicts.js';
+import { roomScheduleConflict, scheduleConflict, type RoomWindow, type ScheduleWindow } from './directory-conflicts.js';
 
 function window(overrides: Partial<RoomWindow> = {}): RoomWindow {
   return {
@@ -35,5 +35,47 @@ describe('room schedule conflicts', () => {
     const open = [window({ effectiveUntil: null })];
     expect(roomScheduleConflict(window({ id: 'new', effectiveFrom: '2027-01-01', effectiveUntil: null }), open)).toBe(true);
     expect(roomScheduleConflict(window({ id: 'existing', startTime: '17:00', endTime: '18:00' }), existing)).toBe(false);
+  });
+});
+
+function schedule(overrides: Partial<ScheduleWindow> = {}): ScheduleWindow {
+  return {
+    id: 'existing',
+    classId: 'class-1',
+    weekday: 'MONDAY',
+    startTime: '16:00',
+    endTime: '17:30',
+    effectiveFrom: '2026-11-01',
+    effectiveUntil: '2026-11-30',
+    teacherIds: ['teacher-1'],
+    ...overrides,
+  };
+}
+
+describe('schedule conflicts', () => {
+  const existing = [schedule()];
+  const overlap = { id: 'new', startTime: '17:00', endTime: '18:00', effectiveFrom: '2026-11-10', effectiveUntil: '2026-11-20' };
+
+  it('returns class before teacher when the same class overlaps', () => {
+    expect(scheduleConflict(schedule({ ...overlap, teacherIds: ['teacher-2'] }), existing)).toBe('class');
+    expect(scheduleConflict(schedule({ ...overlap, teacherIds: ['teacher-1'] }), existing)).toBe('class');
+  });
+
+  it('returns teacher when a different class shares a teacher', () => {
+    expect(scheduleConflict(schedule({ ...overlap, classId: 'class-2', teacherIds: ['teacher-1'] }), existing)).toBe('teacher');
+    expect(scheduleConflict(schedule({ ...overlap, classId: 'class-2', teacherIds: ['teacher-9', 'teacher-1'] }), existing)).toBe('teacher');
+  });
+
+  it('ignores the schedule being updated, adjacent times, another weekday, and a later date range', () => {
+    expect(scheduleConflict(schedule({ ...overlap, id: 'existing' }), existing)).toBeNull();
+    expect(scheduleConflict(schedule({ ...overlap, startTime: '17:30', endTime: '18:30' }), existing)).toBeNull();
+    expect(scheduleConflict(schedule({ ...overlap, weekday: 'TUESDAY' }), existing)).toBeNull();
+    expect(scheduleConflict(schedule({ ...overlap, effectiveFrom: '2026-12-01', effectiveUntil: '2026-12-15' }), existing)).toBeNull();
+  });
+
+  it('treats a missing end date as an open range', () => {
+    const open = [schedule({ effectiveUntil: null })];
+    expect(scheduleConflict(schedule({ ...overlap, effectiveFrom: '2027-01-01', effectiveUntil: null }), open)).toBe('class');
+    expect(scheduleConflict(schedule({ ...overlap, effectiveFrom: '2026-10-01', effectiveUntil: '2026-10-31' }), open)).toBeNull();
   });
 });

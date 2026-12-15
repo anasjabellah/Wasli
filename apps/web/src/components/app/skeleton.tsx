@@ -24,7 +24,19 @@ export function PageHeaderSkeleton() {
   );
 }
 
-export function StatsCardSkeleton() {
+export function StatsCardSkeleton({ kpi = false, lead = false, compact = false }: { kpi?: boolean; lead?: boolean; compact?: boolean }) {
+  if (kpi) {
+    const className = ['dk-kpi', lead ? 'dk-kpi-lead' : '', compact ? 'dk-kpi-compact' : ''].filter(Boolean).join(' ');
+    return (
+      <article className={className} aria-hidden="true">
+        <span className="dk-kpi-mark" />
+        <Skeleton className="dk-skel-line" />
+        <span className="dk-kpi-go" />
+        <Skeleton className="dk-skel-value" />
+        <Skeleton className="dk-skel-line short" />
+      </article>
+    );
+  }
   return (
     <article className="dk-stat" aria-hidden="true">
       <span className="dk-stat-icon"><Skeleton className="dk-skel-icon" /></span>
@@ -49,16 +61,16 @@ export function PickupQueueSkeleton({ variant = 'panel' }: { variant?: 'panel' |
     );
   }
   return (
-    <section className="dk-panel-card navy dk-queue" aria-hidden="true">
+    <section className="dk-panel-card dk-queue" aria-hidden="true">
       <header>
-        <Skeleton className="dk-skel-line light" />
+        <Skeleton className="dk-skel-line" />
         <Skeleton className="dk-skel-pill" />
       </header>
       <ul className="dk-queue-list">
-        {Array.from({ length: 3 }, (_, index) => (
+        {Array.from({ length: 5 }, (_, index) => (
           <li className="dk-skel-row" key={index}>
-            <Skeleton className="dk-skel-line light" />
-            <Skeleton className="dk-skel-line light short" />
+            <Skeleton className="dk-skel-line" />
+            <Skeleton className="dk-skel-line short" />
           </li>
         ))}
       </ul>
@@ -88,7 +100,7 @@ export function TimelineSkeleton({ rows = 5 }: { rows?: number }) {
 
 export function TableSkeleton({ columns = 5, rows = 6 }: { columns?: number; rows?: number }) {
   return (
-    <div className="dk-sheet" aria-hidden="true">
+    <div className="dk-sheet dk-skel-sheet" aria-hidden="true">
       <table className="dk-table">
         <thead>
           <tr>
@@ -158,24 +170,36 @@ export function ScheduleSkeleton({ label }: { label: string }) {
   );
 }
 
-export function DashboardSkeleton({ label, cards = 6, links = 5 }: { label: string; cards?: number; links?: number }) {
+export function DashboardSkeleton({ label, admin = true, links = 6 }: { label: string; admin?: boolean; links?: number }) {
+  const primary = admin ? 4 : 1;
   return (
     <SkeletonRegion label={label}>
-      <PageHeaderSkeleton />
-      <div className="dk-stats">
-        {Array.from({ length: cards }, (_, index) => <StatsCardSkeleton key={index} />)}
+      <header className="dk-welcome" aria-hidden="true">
+        <div className="dk-welcome-copy">
+          <Skeleton className="dk-skel-heading" />
+          <Skeleton className="dk-skel-lede" />
+        </div>
+      </header>
+      <div className="dk-kpi-row">
+        {Array.from({ length: primary }, (_, index) => <StatsCardSkeleton key={index} kpi />)}
       </div>
-      <div className="dk-grid">
+      <div className="dk-stage">
         <PickupQueueSkeleton />
         <TimelineSkeleton />
       </div>
-      <div className="dk-links" aria-hidden="true">
-        {Array.from({ length: links }, (_, index) => (
-          <article className="dk-skel-link" key={index}>
-            <Skeleton className="dk-skel-icon" />
-            <Skeleton className="dk-skel-line" />
-          </article>
-        ))}
+      <div className="dk-floor">
+        <article className="dk-status-card is-preparing" aria-hidden="true"><Skeleton className="dk-skel-value" /></article>
+        <article className="dk-status-card is-ready" aria-hidden="true"><Skeleton className="dk-skel-value" /></article>
+        <nav className="dk-jump" aria-hidden="true">
+          <div className="dk-jump-list">
+            {Array.from({ length: links }, (_, index) => (
+              <article className="dk-skel-link" key={index}>
+                <Skeleton className="dk-skel-icon" />
+                <Skeleton className="dk-skel-line" />
+              </article>
+            ))}
+          </div>
+        </nav>
       </div>
     </SkeletonRegion>
   );

@@ -23,6 +23,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { SessionLifecycleService } from '../sessions/session-lifecycle.service.js';
 import { PickupTransitionService } from './pickup-transition.service.js';
 import { decryptPin, encryptPin, generatePin, pinKey } from './pin-cipher.js';
+import { handoverRefusal } from './pickup-handover.js';
+import { duePickupStatus, planPickupWindow } from './pickup-timing.js';
 
 const requestInclude = {
   student: true,
@@ -132,10 +134,14 @@ export class PickupService {
           }
 
           const settings = await tx.centerSettings.findUnique({ where: { centerId: link.centerId } });
-          const leadMinutes = settings?.pickupLeadMinutes ?? 15;
-          const expiryMinutes = settings?.requestExpiryMinutes ?? 120;
-          const eligibleAt = new Date(session.scheduledEndAt.getTime() - leadMinutes * 60_000);
-          const target: PickupStatus = now >= eligibleAt ? 'NOTIFIED' : 'SCHEDULED';
+          const window = planPickupWindow({
+            now,
+            scheduledEndAt: session.scheduledEndAt,
+            leadMinutes: settings?.pickupLeadMinutes,
+            expiryMinutes: settings?.requestExpiryMinutes,
+          });
+          const eligibleAt = window.eligibleAt;
+          const target: PickupStatus = window.status;
           this.assertTransition('PENDING', target, 'SYSTEM');
 
           const createdRequest = await tx.pickupRequest.create({
@@ -146,7 +152,7 @@ export class PickupService {
               requestedById: auth.userId,
               status: 'PENDING',
               eligibleAt,
-              expiresAt: new Date(now.getTime() + expiryMinutes * 60_000),
+              expiresAt: window.expiresAt,
               priorityScore: priorityScore(settings?.priorityWeights),
             },
           });
@@ -344,16 +350,14 @@ export class PickupService {
     request: LoadedPickup,
     auth: AuthContext,
   ): Promise<LoadedPickup> {
-    const now = new Date();
-    if ((ACTIVE as string[]).includes(request.status) && request.expiresAt && request.expiresAt <= now) {
-      return this.applyTransition(tx, request, 'EXPIRED', 'SYSTEM', auth);
-    }
-    if (
-      (request.status === 'PENDING' || request.status === 'SCHEDULED') &&
-      request.eligibleAt &&
-      request.eligibleAt <= now
-    ) {
-      return this.applyTransition(tx, request, 'NOTIFIED', 'SYSTEM', auth);
+    const due = duePickupStatus({
+      status: request.status,
+      eligibleAt: request.eligibleAt,
+      expiresAt: request.expiresAt,
+      now: new Date(),
+    });
+    if (due) {
+      return this.applyTransition(tx, request, due, 'SYSTEM', auth);
     }
     return request;
   }
@@ -575,20 +579,23 @@ export class PickupService {
           where: { id: requestId, deletedAt: null },
           include: { ...requestInclude, requestedBy: true },
         });
-        if (!fresh?.verification) {
-          throw new ConflictException({ code: 'PICKUP_NOT_CANCELLABLE', message: 'La remise n’est pas autorisée.' });
-        }
-        if (fresh.verification.verifiedAt || fresh.status === 'HANDED_OVER') {
+        const refusal = handoverRefusal({
+          status: fresh?.status ?? '',
+          verification: fresh?.verification ?? null,
+          maxAttempts,
+          now: new Date(),
+        });
+        if (refusal === 'REUSED') {
           throw new ConflictException({ code: 'PIN_REUSED', message: 'Ce code a déjà été utilisé.' });
         }
-        if (fresh.verification.expiresAt <= new Date()) {
+        if (refusal === 'EXPIRED') {
           throw new ConflictException({ code: 'PIN_EXPIRED', message: 'Le code a expiré.' });
         }
-        if (fresh.status !== 'READY') {
-          throw new ConflictException({ code: 'PICKUP_NOT_CANCELLABLE', message: 'La remise n’est pas autorisée.' });
-        }
-        if (fresh.verification.attemptCount >= maxAttempts) {
+        if (refusal === 'LOCKED') {
           throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Nombre de tentatives dépassé.' });
+        }
+        if (refusal === 'UNAVAILABLE' || !fresh?.verification) {
+          throw new ConflictException({ code: 'PICKUP_NOT_CANCELLABLE', message: 'La remise n’est pas autorisée.' });
         }
         const matches = await this.passwords.verify(fresh.verification.pinHash, pin);
         if (!matches) {

@@ -133,6 +133,55 @@ it('manages the center directory and rejects other centers and teachers', async 
   const createdDetail = await call(`/directory/students/${studentId}`, { token });
   expect(createdDetail.status).toBe(200);
   expect(createdDetail.body?.classes).toEqual([]);
+  expect(student.body?.academicLevel).toBeNull();
+  expect(createdDetail.body?.academicLevel).toBeNull();
+  const createdLevel = await call('/directory/students', {
+    method: 'POST',
+    token,
+    body: { firstName: 'Yassine', lastName: 'Amrani', academicLevel: 'HIGH_2' },
+  });
+  expect(createdLevel.status).toBe(201);
+  expect(createdLevel.body?.academicLevel).toBe('HIGH_2');
+  const createdLevelId = String(createdLevel.body?.id);
+  expect((await call(`/directory/students/${createdLevelId}`, { token })).body?.academicLevel).toBe('HIGH_2');
+  expect((await call(`/directory/students/${createdLevelId}`, { method: 'DELETE', token })).status).toBe(200);
+
+  const leveled = await call(`/directory/students/${studentId}`, {
+    method: 'PATCH',
+    token,
+    body: { firstName: 'Amina', lastName: 'Bennani', academicLevel: 'PRIMARY_4' },
+  });
+  expect(leveled.status).toBe(200);
+  expect(leveled.body?.academicLevel).toBe('PRIMARY_4');
+  const leveledDetail = await call(`/directory/students/${studentId}`, { token });
+  expect(leveledDetail.body?.academicLevel).toBe('PRIMARY_4');
+  const leveledList = await call('/directory/students?academicLevel=PRIMARY_4', { token });
+  expect(leveledList.status).toBe(200);
+  const listedItems = Array.isArray(leveledList.body?.items) ? leveledList.body.items : [];
+  const listedStudent = listedItems.find((item) => item && typeof item === 'object' && 'id' in item && item.id === studentId);
+  expect(listedStudent && typeof listedStudent === 'object' && 'academicLevel' in listedStudent ? listedStudent.academicLevel : null).toBe('PRIMARY_4');
+  const otherLevel = await call('/directory/students?academicLevel=PRESCHOOL_PS', { token });
+  expect(otherLevel.status).toBe(200);
+  const otherItems = Array.isArray(otherLevel.body?.items) ? otherLevel.body.items : [];
+  expect(otherItems.some((item) => item && typeof item === 'object' && 'id' in item && item.id === studentId)).toBe(false);
+  const unknownLevel = await call('/directory/students?academicLevel=PRIMARY_7', { token });
+  expect(unknownLevel.status).toBe(400);
+  expect(unknownLevel.body?.code).toBe('VALIDATION');
+  const rejectedLevel = await call(`/directory/students/${studentId}`, {
+    method: 'PATCH',
+    token,
+    body: { firstName: 'Amina', lastName: 'Bennani', academicLevel: 'PRIMARY_7' },
+  });
+  expect(rejectedLevel.status).toBe(400);
+  expect(rejectedLevel.body?.code).toBe('VALIDATION');
+  expect((await call(`/directory/students/${studentId}`, { token })).body?.academicLevel).toBe('PRIMARY_4');
+  const cleared = await call(`/directory/students/${studentId}`, {
+    method: 'PATCH',
+    token,
+    body: { firstName: 'Amina', lastName: 'Bennani', academicLevel: null },
+  });
+  expect(cleared.status).toBe(200);
+  expect(cleared.body?.academicLevel).toBeNull();
 
   const course = await call('/directory/classes', { method: 'POST', token, body: { name: 'Maths', subject: 'Mathématiques' } });
   expect(course.status).toBe(201);

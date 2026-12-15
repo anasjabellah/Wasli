@@ -16,6 +16,7 @@ export type IconName =
   | 'close'
   | 'bell'
   | 'search'
+  | 'plus'
   | 'calendar'
   | 'check'
   | 'view'
@@ -30,7 +31,10 @@ export type IconName =
   | 'info'
   | 'mail'
   | 'phone'
-  | 'chevron';
+  | 'chevron'
+  | 'arrow'
+  | 'clock'
+  | 'bolt';
 
 export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
   const props = {
@@ -285,10 +289,40 @@ export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
       </svg>
     );
   }
+  if (name === 'plus') {
+    return (
+      <svg {...props}>
+        <path d="M12 5v14M5 12h14" />
+      </svg>
+    );
+  }
   if (name === 'chevron') {
     return (
       <svg {...props}>
         <path d="m14.5 6-5.5 6 5.5 6" />
+      </svg>
+    );
+  }
+  if (name === 'arrow') {
+    return (
+      <svg {...props}>
+        <path d="M7 17 17 7" />
+        <path d="M9 7h8v8" />
+      </svg>
+    );
+  }
+  if (name === 'clock') {
+    return (
+      <svg {...props}>
+        <circle cx="12" cy="12" r="8" />
+        <path d="M12 8v4.5L15 15" />
+      </svg>
+    );
+  }
+  if (name === 'bolt') {
+    return (
+      <svg {...props}>
+        <path d="m13 2-7 11h6l-1 9 8-12h-6l0-8Z" />
       </svg>
     );
   }

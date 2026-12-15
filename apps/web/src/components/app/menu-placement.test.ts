@@ -23,6 +23,26 @@ describe('class menu placement', () => {
     expect(box.top + box.maxHeight).toBeLessThanOrEqual(452);
   });
 
+  it('sits flush above a short menu instead of reserving the full panel height', () => {
+    const box = menuPlacement({ top: 700, bottom: 748, left: 40, width: 320 }, { width: 1280, height: 800 }, 280, undefined, 120);
+    expect(box.top).toBe(574);
+    expect(box.maxHeight).toBe(120);
+    expect(box.top + box.maxHeight).toBe(694);
+  });
+
+  it('caps a tall menu to the open side of the viewport', () => {
+    const box = menuPlacement({ top: 200, bottom: 248, left: 40, width: 320 }, { width: 1280, height: 800 }, 280, 360, 500);
+    expect(box.maxHeight).toBe(182);
+    expect(box.top).toBe(12);
+    expect(box.top + box.maxHeight).toBeLessThanOrEqual(200);
+  });
+
+  it('aligns a wider menu to the trigger end in Arabic', () => {
+    const box = menuPlacement({ top: 120, bottom: 168, left: 100, width: 100 }, { width: 1280, height: 800 }, 280, undefined, undefined, 'rtl');
+    expect(box.width).toBe(180);
+    expect(box.left).toBe(20);
+  });
+
   it('keeps the menu inside a narrow viewport', () => {
     const box = menuPlacement({ top: 40, bottom: 88, left: 300, width: 320 }, { width: 360, height: 700 });
     expect(box.left).toBeGreaterThanOrEqual(12);

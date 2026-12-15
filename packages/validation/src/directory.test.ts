@@ -28,6 +28,20 @@ describe('directory validation', () => {
     expect(studentWriteSchema.safeParse({ firstName: 'Amina', lastName: 'Bennani', dateOfBirth: null }).success).toBe(true);
   });
 
+  it('accepts a known academic level and rejects an unsupported one', () => {
+    const named = { firstName: 'Amina', lastName: 'Bennani' };
+    expect(studentWriteSchema.safeParse(named).success).toBe(true);
+    const empty = studentWriteSchema.safeParse({ ...named, academicLevel: null });
+    expect(empty.success).toBe(true);
+    if (empty.success) expect(empty.data.academicLevel).toBeNull();
+    const parsed = studentWriteSchema.safeParse({ ...named, academicLevel: 'PRIMARY_4' });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.academicLevel).toBe('PRIMARY_4');
+    expect(studentWriteSchema.safeParse({ ...named, academicLevel: 'PRIMARY_7' }).success).toBe(false);
+    expect(studentWriteSchema.safeParse({ ...named, academicLevel: 'الأولى ابتدائي' }).success).toBe(false);
+    expect(studentWriteSchema.safeParse({ ...named, academicLevel: '1re année primaire' }).success).toBe(false);
+  });
+
   it('accepts a student with no class or with several classes', () => {
     expect(studentWriteSchema.safeParse({ firstName: 'Amina', lastName: 'Bennani' }).success).toBe(true);
     expect(studentWriteSchema.safeParse({ firstName: 'Amina', lastName: 'Bennani', classIds: [] }).success).toBe(true);

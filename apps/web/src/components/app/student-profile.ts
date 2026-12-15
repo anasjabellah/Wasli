@@ -45,6 +45,7 @@ export type StudentDetail = {
   lastName: string;
   status: string;
   dateOfBirth: string | null;
+  academicLevel: string | null;
   notes: string | null;
   createdAt: string;
   classes: StudentClass[];

@@ -57,6 +57,31 @@ enum StudentStatus {
   INACTIVE
 }
 
+enum AcademicLevel {
+  PRESCHOOL_PS
+  PRESCHOOL_MS
+  PRESCHOOL_GS
+  PRIMARY_1
+  PRIMARY_2
+  PRIMARY_3
+  PRIMARY_4
+  PRIMARY_5
+  PRIMARY_6
+  MIDDLE_1
+  MIDDLE_2
+  MIDDLE_3
+  HIGH_COMMON
+  HIGH_1
+  HIGH_2
+  LICENSE_1
+  LICENSE_2
+  LICENSE_3
+  MASTER_1
+  MASTER_2
+  DOCTORATE
+  OTHER
+}
+
 enum GuardianRelationship {
   MOTHER
   FATHER
@@ -355,9 +380,10 @@ model Student {
   centerId    String        @map("center_id") @db.Uuid
   firstName   String        @map("first_name")
   lastName    String        @map("last_name")
-  dateOfBirth DateTime?     @map("date_of_birth") @db.Date
-  status      StudentStatus @default(ACTIVE)
-  notes       String?
+  dateOfBirth   DateTime?      @map("date_of_birth") @db.Date
+  academicLevel AcademicLevel? @map("academic_level")
+  status        StudentStatus  @default(ACTIVE)
+  notes         String?
   createdAt   DateTime      @default(now()) @map("created_at")
   updatedAt   DateTime      @updatedAt @map("updated_at")
   deletedAt   DateTime?     @map("deleted_at")
@@ -370,6 +396,7 @@ model Student {
 
   @@unique([id, centerId])
   @@index([centerId, status])
+  @@index([centerId, academicLevel])
   @@index([centerId, lastName, firstName])
   @@map("students")
 }

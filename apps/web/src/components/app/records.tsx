@@ -13,19 +13,32 @@ export function useRecords<T>(path: string) {
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState('');
   const [pending, setPending] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [loadedPath, setLoadedPath] = useState<string | null>(null);
   const request = useRef(0);
   const busy = useRef(false);
 
   const reload = useCallback(() => {
-    if (!path) return;
+    if (!path) {
+      ++request.current;
+      setLoading(false);
+      setError(null);
+      return;
+    }
     const id = ++request.current;
     setError(null);
+    setLoading(true);
     staffGet<T>(path)
       .then((value) => {
-        if (request.current === id) setData(value);
+        if (request.current !== id) return;
+        setData(value);
+        setLoadedPath(path);
+        setLoading(false);
       })
       .catch((caught: unknown) => {
-        if (request.current === id) setError(staffFeedback(caught, text, text.actionFailed));
+        if (request.current !== id) return;
+        setError(staffFeedback(caught, text, text.actionFailed));
+        setLoading(false);
       });
   }, [path, text]);
 
@@ -58,7 +71,7 @@ export function useRecords<T>(path: string) {
     }
   }
 
-  return { data, error, formError, pending, reload, mutate, clearError };
+  return { data, error, formError, pending, loading, loadedPath, reload, mutate, clearError };
 }
 
 export function useAdmin(): boolean | null {

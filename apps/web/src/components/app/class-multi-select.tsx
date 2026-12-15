@@ -4,7 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { createPortal } from 'react-dom';
 import { Icon } from './icons';
 import { useDash } from './locale';
-import { menuPlacement, type MenuBox } from './menu-placement';
+import { placeAnchoredMenu, revealMenuOption, type MenuBox } from './menu-placement';
 
 type Option = { id: string; name: string; status: string };
 
@@ -39,20 +39,31 @@ export function ClassMultiSelect({
     .map((id) => choices.find((option) => option.id === id) ?? options.find((option) => option.id === id))
     .filter((option): option is Option => Boolean(option));
   const visible = choices.filter((option) => option.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
-  const summary = value.length > 0
-    ? text.selectedClasses.replace('{count}', String(value.length))
-    : loading ? text.loadingClasses : text.chooseClasses;
+  const summary = value.length === 0
+    ? (loading ? text.loadingClasses : text.chooseClasses)
+    : value.length === 1
+      ? text.selectedClassOne
+      : text.selectedClasses.replaceAll('{count}', String(value.length));
+  const visibleIds = visible.map((option) => option.id);
+  const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => value.includes(id));
 
   useLayoutEffect(() => {
     if (!open) return;
-    function place(): void {
+    function place(event?: Event): void {
       const trigger = triggerRef.current;
-      if (!trigger) return;
-      const rect = trigger.getBoundingClientRect();
-      const action = trigger.closest('.dk-dialog')?.querySelector<HTMLElement>('.dk-dialog-foot');
-      const actionTop = action?.getBoundingClientRect().top;
-      const floor = actionTop != null && actionTop > rect.bottom ? actionTop : undefined;
-      setBox(menuPlacement(rect, { width: window.innerWidth, height: window.innerHeight }, 280, floor));
+      const menu = menuRef.current;
+      if (!trigger || !menu) return;
+      if (event?.target instanceof Node && menu.contains(event.target)) return;
+      const next = placeAnchoredMenu(trigger, menu, 360, text.dir);
+      setBox((current) => (
+        current
+        && current.top === next.top
+        && current.left === next.left
+        && current.width === next.width
+        && current.maxHeight === next.maxHeight
+          ? current
+          : next
+      ));
     }
     place();
     window.addEventListener('resize', place);
@@ -61,29 +72,46 @@ export function ClassMultiSelect({
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', place, true);
     };
-  }, [open, selected.length]);
+  }, [open, query, visible.length, selected.length, text.dir]);
 
   const activeId = visible[active]?.id;
   useEffect(() => {
     if (!open || !activeId) return;
-    document.getElementById(`${listId}-${activeId}`)?.scrollIntoView({ block: 'nearest' });
+    revealMenuOption(document.getElementById(`${listId}-${activeId}`));
   }, [open, activeId, listId]);
 
   useEffect(() => {
     if (!open) return;
-    searchRef.current?.focus();
+    searchRef.current?.focus({ preventScroll: true });
     function onPointer(event: PointerEvent): void {
       const target = event.target;
       if (!(target instanceof Node)) return;
       if (rootRef.current?.contains(target) || menuRef.current?.contains(target)) return;
       setOpen(false);
     }
+    function onEscape(event: globalThis.KeyboardEvent): void {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      triggerRef.current?.focus({ preventScroll: true });
+    }
     document.addEventListener('pointerdown', onPointer);
-    return () => document.removeEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onEscape, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onEscape, true);
+    };
   }, [open]);
 
   function toggle(id: string): void {
     onChange(value.includes(id) ? value.filter((item) => item !== id) : [...value, id]);
+  }
+
+  function selectVisible(): void {
+    const extras = visibleIds.filter((id) => !value.includes(id));
+    if (extras.length === 0) return;
+    onChange([...value, ...extras]);
   }
 
   function onKey(event: KeyboardEvent): void {
@@ -92,7 +120,7 @@ export function ClassMultiSelect({
       event.preventDefault();
       event.stopPropagation();
       setOpen(false);
-      triggerRef.current?.focus();
+      triggerRef.current?.focus({ preventScroll: true });
       return;
     }
     if (visible.length === 0) return;
@@ -115,19 +143,22 @@ export function ClassMultiSelect({
     }
   }
 
-  const menu = open && box ? (
+  const menu = open ? (
     <div
       ref={menuRef}
       className="dk-multi-menu dk-multi-pop"
-      style={{ top: box.top, left: box.left, width: box.width, maxHeight: box.maxHeight }}
+      dir={text.dir}
+      data-ready={box ? 'true' : 'false'}
+      style={{ top: box?.top ?? 0, left: box?.left ?? 0, width: box?.width, maxHeight: box?.maxHeight }}
       data-snapshot-ignore=""
       onKeyDown={onKey}
     >
       <input
         ref={searchRef}
-        className="dk-field"
+        className="dk-select-search"
         value={query}
         placeholder={text.search}
+        autoComplete="off"
         role="combobox"
         aria-label={text.search}
         aria-expanded="true"
@@ -139,30 +170,37 @@ export function ClassMultiSelect({
           setActive(0);
         }}
       />
-      {loading && choices.length === 0 ? <p className="dk-muted">{text.loadingClasses}</p> : null}
-      {!loading && choices.length === 0 ? <p className="dk-muted">{text.noClasses}</p> : null}
-      {choices.length > 0 && visible.length === 0 ? <p className="dk-muted">{text.noClassMatch}</p> : null}
-      <ul id={listId} className="dk-multi-list" role="listbox" aria-multiselectable="true">
-        {visible.map((option, index) => {
-          const picked = value.includes(option.id);
-          return (
-            <li key={option.id} role="presentation">
-              <button
-                id={`${listId}-${option.id}`}
-                type="button"
-                role="option"
-                aria-selected={picked}
-                data-active={index === active ? 'true' : 'false'}
-                onMouseEnter={() => setActive(index)}
-                onClick={() => toggle(option.id)}
-              >
-                <span className="dk-check" aria-hidden="true">{picked ? <Icon name="check" size={12} /> : null}</span>
-                <span>{option.name}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      <div className="dk-multi-actions">
+        <button className="dk-text-btn" type="button" disabled={disabled || visible.length === 0 || allVisibleSelected} onClick={selectVisible}>{text.selectAll}</button>
+        <button className="dk-text-btn" type="button" disabled={disabled || value.length === 0} onClick={() => onChange([])}>{text.clearClasses}</button>
+      </div>
+      <div className="dk-multi-scroll">
+        {loading && choices.length === 0 ? <p className="dk-muted">{text.loadingClasses}</p> : null}
+        {!loading && choices.length === 0 ? <p className="dk-muted">{text.noClasses}</p> : null}
+        {choices.length > 0 && visible.length === 0 ? <p className="dk-muted">{text.noClassMatch}</p> : null}
+        <ul id={listId} className="dk-multi-list" role="listbox" aria-multiselectable="true" aria-labelledby={labelId}>
+          {visible.map((option, index) => {
+            const picked = value.includes(option.id);
+            return (
+              <li key={option.id} role="presentation">
+                <button
+                  id={`${listId}-${option.id}`}
+                  type="button"
+                  role="option"
+                  tabIndex={-1}
+                  aria-selected={picked}
+                  data-active={index === active ? 'true' : 'false'}
+                  onMouseEnter={() => setActive(index)}
+                  onClick={() => toggle(option.id)}
+                >
+                  <span className="dk-check" aria-hidden="true">{picked ? <Icon name="check" size={12} /> : null}</span>
+                  <span>{option.name}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
     </div>
   ) : null;
 
@@ -193,6 +231,12 @@ export function ClassMultiSelect({
         aria-expanded={open}
         aria-controls={listId}
         disabled={disabled}
+        onKeyDown={(event) => {
+          if (open || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
+          event.preventDefault();
+          setQuery('');
+          setOpen(true);
+        }}
         onClick={() => {
           setQuery('');
           setActive(0);

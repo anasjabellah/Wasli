@@ -38,6 +38,8 @@ export type {
   RejectPickupRequestPayload,
   VerifyHandoverPayload,
 } from './parent-pickup.js';
+export { ACADEMIC_LEVELS, ACADEMIC_STAGES } from './academic-level.js';
+export type { AcademicLevel, AcademicStage } from './academic-level.js';
 export {
   classWriteSchema,
   enrollmentSchema,

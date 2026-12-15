@@ -36,13 +36,33 @@ export function StatCard({
   href,
   icon,
   accent,
+  hint,
+  lead = false,
+  compact = false,
 }: {
   label: string;
   value: number | string;
   href?: string;
   icon: IconName;
   accent?: 'lime' | 'blue' | 'navy' | 'violet';
+  hint?: string;
+  lead?: boolean;
+  compact?: boolean;
 }) {
+  if (hint !== undefined) {
+    const body = (
+      <>
+        <span className="dk-kpi-mark" aria-hidden="true"><Icon name={icon} size={16} /></span>
+        <span className="dk-kpi-title">{label}</span>
+        {href ? <span className="dk-kpi-go" aria-hidden="true"><Icon name="arrow" size={14} /></span> : null}
+        <strong>{value}</strong>
+        <span className="dk-kpi-hint">{hint}</span>
+      </>
+    );
+    const className = ['dk-kpi', lead ? 'dk-kpi-lead' : '', compact ? 'dk-kpi-compact' : '', compact && accent ? `is-${accent}` : ''].filter(Boolean).join(' ');
+    if (href) return <Link href={href} className={className}>{body}</Link>;
+    return <article className={className}>{body}</article>;
+  }
   const body = (
     <>
       <span className={accent ? `dk-stat-icon ${accent}` : 'dk-stat-icon'}><Icon name={icon} size={18} /></span>
@@ -107,39 +127,120 @@ export function RowAction({
   );
 }
 
+function cellClass(cell: ReactNode): string {
+  if (!isValidElement(cell)) return '';
+  const props = cell.props as { className?: unknown };
+  return typeof props.className === 'string' ? props.className : '';
+}
+
+function isActionCell(cell: ReactNode): boolean {
+  return cellClass(cell).split(' ').includes('dk-row-actions');
+}
+
+function isStatusCell(cell: ReactNode): boolean {
+  return isValidElement(cell) && cell.type === StatusBadge;
+}
+
+function copyNode(node: ReactNode): ReactNode {
+  if (Array.isArray(node)) return node.map(copyNode);
+  if (!isValidElement(node)) return node;
+  const props = node.props as { children?: ReactNode };
+  return cloneElement(node, undefined, copyNode(props.children));
+}
+
+export function PersonMark({ name, seed }: { name: string; seed: string }) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const first = parts[0] ?? '';
+  const last = parts.length > 1 ? parts[parts.length - 1] ?? '' : '';
+  const mark = `${Array.from(first)[0] ?? ''}${Array.from(last)[0] ?? ''}`.toLocaleUpperCase();
+  const tone = Array.from(seed).reduce((sum, char) => sum + char.charCodeAt(0), 0) % 4;
+  return (
+    <span className="dk-student-id">
+      <span className={`dk-avatar tone-${tone}`} aria-hidden="true">{mark || '–'}</span>
+      <span className="dk-student-name">{name}</span>
+    </span>
+  );
+}
+
 export function DataTable({
   columns,
   rows,
   empty,
+  sheet,
+  cols,
 }: {
   columns: string[];
   rows: { id: string; cells: ReactNode[] }[];
   empty: string;
+  sheet?: string;
+  cols?: string[];
 }) {
-  if (rows.length === 0) return <EmptyState>{empty}</EmptyState>;
+  if (rows.length === 0) {
+    return (
+      <section className="dk-students dk-directory">
+        <EmptyState>{empty}</EmptyState>
+      </section>
+    );
+  }
+  const hasActions = rows.some((row) => row.cells.some(isActionCell));
   return (
-    <div className="dk-sheet">
-      <table className="dk-table">
-        <thead>
-          <tr>
-            {columns.map((column) => (
-              <th key={column}>{column}</th>
+    <section className={sheet ? `dk-students dk-directory ${sheet}` : 'dk-students dk-directory'}>
+      <div className="dk-students-table">
+        <table className="dk-table">
+          <colgroup>
+            {cols ? cols.map((name) => <col key={name} className={name} />) : columns.map((column, index) => (
+              <col key={column} className={hasActions && index === columns.length - 1 ? 'dk-col-actions' : undefined} />
             ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.id}>
-              {row.cells.map((cell, index) => (
-                <td key={`${row.id}-${columns[index] ?? index}`} data-label={columns[index] ?? ''}>
-                  {typeof cell === 'string' || typeof cell === 'number' ? <span className="dk-clip" title={String(cell)}>{cell}</span> : cell}
-                </td>
+          </colgroup>
+          <thead>
+            <tr>
+              {columns.map((column) => (
+                <th key={column} scope="col" title={column}>{column}</th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id}>
+                {row.cells.map((cell, index) => (
+                  <td key={`${row.id}-${columns[index] ?? index}`}>
+                    {typeof cell === 'string' || typeof cell === 'number' ? <span className="dk-cell-text" title={String(cell)}>{cell}</span> : cell}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="dk-students-cards">
+        {rows.map((row) => {
+          const actionIndex = row.cells.findIndex(isActionCell);
+          const statusIndex = row.cells.findIndex(isStatusCell);
+          const details = row.cells
+            .map((cell, index) => ({ cell, index }))
+            .filter(({ index }) => index !== 0 && index !== actionIndex && index !== statusIndex);
+          return (
+            <article className="dk-student-card" key={row.id}>
+              <header>
+                <div className="dk-directory-title">{copyNode(row.cells[0])}</div>
+                {statusIndex >= 0 ? copyNode(row.cells[statusIndex]) : null}
+              </header>
+              {details.length > 0 ? (
+                <dl>
+                  {details.map(({ cell, index }) => (
+                    <div key={`${row.id}-${columns[index] ?? index}`}>
+                      <dt>{columns[index]}</dt>
+                      <dd>{copyNode(cell)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : null}
+              {actionIndex >= 0 ? copyNode(row.cells[actionIndex]) : null}
+            </article>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
@@ -421,7 +522,7 @@ function DialogHeading({
   meta,
 }: {
   titleId: string;
-  title: string;
+  title: ReactNode;
   closeLabel: string;
   onClose: () => void;
   accessory?: ReactNode;
@@ -453,14 +554,18 @@ export function ConfirmationDialog({
   body,
   confirmLabel,
   cancelLabel,
+  danger = false,
+  pending = false,
   onConfirm,
   onClose,
 }: {
   open: boolean;
-  title: string;
-  body: string;
+  title: ReactNode;
+  body: ReactNode;
   confirmLabel: string;
   cancelLabel: string;
+  danger?: boolean;
+  pending?: boolean;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -477,7 +582,7 @@ export function ConfirmationDialog({
       </div>
       <div className="dk-dialog-foot">
         <button className="dk-btn ghost" type="button" onClick={onClose}>{cancelLabel}</button>
-        <button className="dk-btn" type="button" onClick={onConfirm}>{confirmLabel}</button>
+        <button className={danger ? 'dk-btn quiet-danger' : 'dk-btn'} type="button" onClick={onConfirm} disabled={pending} aria-busy={pending || undefined}>{pending ? text.loading : confirmLabel}</button>
       </div>
     </ModalFrame>
   );
@@ -497,7 +602,7 @@ export function DetailsDialog({
   children,
 }: {
   open: boolean;
-  title: string;
+  title: ReactNode;
   lede?: string;
   onClose: () => void;
   wide?: boolean;

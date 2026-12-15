@@ -85,9 +85,11 @@ export default function RoomsPage() {
 
   return (
     <>
+      <div className="dk-roster-page">
       <PageHeader title={text.pages['/app/rooms']} lede={text.scheduleNote}>
         <button className="dk-btn" type="button" onClick={() => edit()}>{text.newRoom}</button>
       </PageHeader>
+      <section className="dk-roster">
       {records.data.items.length === 0 ? <EmptyState icon="rooms">{text.noRooms}</EmptyState> : (
         <DataTable
           columns={[text.name, text.roomCapacity, text.roomDescription, text.status, text.roomSchedules, text.actions]}
@@ -110,6 +112,8 @@ export default function RoomsPage() {
           }))}
         />
       )}
+      </section>
+      </div>
       <DetailsDialog open={focus !== null} title={focus?.name ?? text.details} onClose={() => setFocusId(null)}>
         {focus ? (
           <>

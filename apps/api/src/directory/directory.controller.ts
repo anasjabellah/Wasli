@@ -21,8 +21,8 @@ export class DirectoryController {
   }
 
   @Get('students')
-  students(@CurrentAuth() auth: AuthContext, @Query('q') q?: string, @Query('status') status?: string, @Query('classId') classId?: string) {
-    return this.directory.students(auth, { q, status, classId });
+  students(@CurrentAuth() auth: AuthContext, @Query('q') q?: string, @Query('status') status?: string, @Query('classId') classId?: string, @Query('academicLevel') academicLevel?: string) {
+    return this.directory.students(auth, { q, status, classId, academicLevel });
   }
 
   @Post('students')

@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useId, useState, type ReactNode } from 'react';
+import { academicLevelText } from '@/components/app/academic-level';
+import { AcademicLevelSelect } from '@/components/app/academic-level-field';
 import { ClassMultiSelect } from '@/components/app/class-multi-select';
 import { birthIssue, focusInvalid, hasIssues, issueText, nameIssue, notesIssue, paintIssue, studentIssues, type Issue } from '@/components/app/form-rules';
 import { Icon, type IconName } from '@/components/app/icons';
@@ -41,7 +43,7 @@ import {
 type Course = { id: string; name: string; status: string };
 type IssueField = 'firstName' | 'lastName' | 'dateOfBirth' | 'notes';
 
-const empty = { firstName: '', lastName: '', dateOfBirth: '', status: 'ACTIVE', notes: '', classIds: [] as string[] };
+const empty = { firstName: '', lastName: '', dateOfBirth: '', academicLevel: '', status: 'ACTIVE', notes: '', classIds: [] as string[] };
 
 export default function StudentDetailsPage() {
   const params = useParams<{ studentId: string }>();
@@ -51,6 +53,7 @@ export default function StudentDetailsPage() {
   const admin = useAdmin();
   const canSeeParents = useCanSeeParents();
   const editClassLabelId = useId();
+  const editLevelLabelId = useId();
   const addClassLabelId = useId();
   const records = useRecords<StudentDetail>(studentId ? `/directory/students/${studentId}` : '');
   const classes = useRecords<{ items: Course[] }>(admin ? '/directory/classes' : '');
@@ -82,6 +85,7 @@ export default function StudentDetailsPage() {
       firstName: student.firstName,
       lastName: student.lastName,
       dateOfBirth: student.dateOfBirth ?? '',
+      academicLevel: student.academicLevel ?? '',
       status: student.status,
       notes: student.notes ?? '',
       classIds: student.classes.map((course) => course.id),
@@ -106,6 +110,7 @@ export default function StudentDetailsPage() {
       firstName: trimmed.firstName,
       lastName: trimmed.lastName,
       dateOfBirth: trimmed.dateOfBirth || null,
+      academicLevel: trimmed.academicLevel || null,
       status: trimmed.status,
       notes: trimmed.notes || null,
       classIds: trimmed.classIds,
@@ -227,6 +232,7 @@ export default function StudentDetailsPage() {
               <div><dt>{text.firstName}</dt><dd>{student.firstName}</dd></div>
               <div><dt>{text.lastName}</dt><dd>{student.lastName}</dd></div>
               <div><dt>{text.birth}</dt><dd>{student.dateOfBirth ? formatProfileDate(student.dateOfBirth, locale) : text.unavailable}</dd></div>
+              <div><dt>{text.academicLevel}</dt><dd>{academicLevelText(student.academicLevel, locale) ?? text.unavailable}</dd></div>
               <div><dt>{text.age}</dt><dd>{born === null ? text.unavailable : `${born} ${text.years}`}</dd></div>
               <div><dt>{text.status}</dt><dd><StatusBadge status={student.status} label={recordLabel(student.status, locale)} /></dd></div>
               <div><dt>{text.registered}</dt><dd>{formatProfileDate(student.createdAt, locale)}</dd></div>
@@ -335,6 +341,10 @@ export default function StudentDetailsPage() {
           <TextInput label={text.firstName} required value={form.firstName} error={issueText(issues.firstName, text)} onChange={(firstName) => { setForm((current) => ({ ...current, firstName })); setIssues((current) => paintIssue(current, 'firstName', nameIssue(firstName), false)); }} onBlur={(firstName) => setIssues((current) => paintIssue(current, 'firstName', nameIssue(firstName), true))} />
           <TextInput label={text.lastName} required value={form.lastName} error={issueText(issues.lastName, text)} onChange={(lastName) => { setForm((current) => ({ ...current, lastName })); setIssues((current) => paintIssue(current, 'lastName', nameIssue(lastName), false)); }} onBlur={(lastName) => setIssues((current) => paintIssue(current, 'lastName', nameIssue(lastName), true))} />
           <TextInput label={text.birth} type="date" dir="ltr" value={form.dateOfBirth} error={issueText(issues.dateOfBirth, text)} onChange={(dateOfBirth) => { setForm((current) => ({ ...current, dateOfBirth })); setIssues((current) => paintIssue(current, 'dateOfBirth', birthIssue(dateOfBirth), false)); }} onBlur={(dateOfBirth) => setIssues((current) => paintIssue(current, 'dateOfBirth', birthIssue(dateOfBirth), true))} />
+          <div>
+            <span className="dk-multi-label" id={editLevelLabelId}>{text.academicLevel}</span>
+            <AcademicLevelSelect labelId={editLevelLabelId} value={form.academicLevel} onChange={(academicLevel) => setForm((current) => ({ ...current, academicLevel }))} />
+          </div>
           <SelectInput label={text.status} value={form.status} onChange={(status) => setForm({ ...form, status })}>
             <option value="ACTIVE">{recordLabel('ACTIVE', locale)}</option>
             <option value="INACTIVE">{recordLabel('INACTIVE', locale)}</option>

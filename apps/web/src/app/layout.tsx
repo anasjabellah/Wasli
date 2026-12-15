@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Caveat, IBM_Plex_Sans_Arabic, Inter, Nunito } from 'next/font/google';
+import { headers } from 'next/headers';
 import Script from 'next/script';
 import './globals.css';
 
@@ -17,11 +18,12 @@ export const metadata: Metadata = {
   description: 'Student pickup coordination for tutoring centers.',
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const nonce = (await headers()).get('x-nonce') || undefined;
   return (
     <html lang="fr" className={`${inter.variable} ${display.variable} ${script.variable} ${arabic.variable}`} suppressHydrationWarning>
       <body>
-        <Script id="wasli-locale" strategy="beforeInteractive">{`
+        <Script id="wasli-locale" nonce={nonce} strategy="beforeInteractive">{`
           (function () {
             try {
               var key = 'wasli.dash.locale';

@@ -5,13 +5,28 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { ClassWrite, ParentLinkWrite, ParentUpdate, ParentWrite, RoomUpdate, RoomWrite, ScheduleWrite, StudentWrite, TeacherUpdate, TeacherWrite } from '@wasli/validation';
+import { ACADEMIC_LEVELS, type AcademicLevel, type ClassWrite, type ParentLinkWrite, type ParentUpdate, type ParentWrite, type RoomUpdate, type RoomWrite, type ScheduleWrite, type StudentWrite, type TeacherUpdate, type TeacherWrite } from '@wasli/validation';
 import type { AuthContext } from '../auth/auth.types.js';
 import { InvitationService } from '../auth/invitation.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SessionLifecycleService } from '../sessions/session-lifecycle.service.js';
 import { roomScheduleConflict, scheduleConflict } from './directory-conflicts.js';
+import { enrollmentPlan } from './directory-enrollment.js';
+import { membershipStatusDecision } from './directory-membership.js';
+import {
+  classInclude,
+  isRoomExclusion,
+  isUniqueViolation,
+  presentClass,
+  presentRoom,
+  presentSchedule,
+  presentStudent,
+  presentStudentDetail,
+  scheduleInclude,
+  studentDetailInclude,
+  studentInclude,
+} from './directory-view.js';
 
 type Role = 'CENTER_ADMIN' | 'RECEPTION' | 'TEACHER';
 type Tx = Prisma.TransactionClient;
@@ -37,8 +52,9 @@ export class DirectoryService {
     }, auth.userId);
   }
 
-  async students(auth: AuthContext, query?: { q?: string; status?: string; classId?: string }) {
+  async students(auth: AuthContext, query?: { q?: string; status?: string; classId?: string; academicLevel?: string }) {
     const status = this.status(query?.status, ['ACTIVE', 'INACTIVE']);
+    const academicLevel = this.academicLevel(query?.academicLevel);
     return this.read(auth, ['CENTER_ADMIN', 'RECEPTION', 'TEACHER'], async (tx, broad) => {
       const classIds = await this.teacherClassIds(tx, auth.userId, broad);
       const allowedClass = !query?.classId || !classIds || classIds.includes(query.classId);
@@ -46,6 +62,7 @@ export class DirectoryService {
         where: {
           deletedAt: null,
           ...(status ? { status } : {}),
+          ...(academicLevel ? { academicLevel } : {}),
           ...(!allowedClass ? { id: { in: [] } } : {}),
           ...(query?.classId || classIds
             ? { classEnrollments: { some: { deletedAt: null, classId: query?.classId ?? { in: classIds ?? [] } } } }
@@ -102,6 +119,7 @@ export class DirectoryService {
           firstName: input.firstName,
           lastName: input.lastName,
           dateOfBirth: input.dateOfBirth ? this.day(input.dateOfBirth) : null,
+          academicLevel: input.academicLevel ?? null,
           status: input.status ?? 'ACTIVE',
           notes: input.notes ?? null,
         },
@@ -124,6 +142,7 @@ export class DirectoryService {
           firstName: input.firstName,
           lastName: input.lastName,
           dateOfBirth: input.dateOfBirth ? this.day(input.dateOfBirth) : null,
+          academicLevel: input.academicLevel === undefined ? current.academicLevel : input.academicLevel,
           status: input.status ?? current.status,
           notes: input.notes ?? null,
         },
@@ -583,7 +602,7 @@ export class DirectoryService {
         orderBy: [{ weekday: 'asc' }, { startTime: 'asc' }],
         take: 200,
       });
-      return rows.map((row) => this.presentSchedule(row));
+      return rows.map((row) => presentSchedule(row));
     });
   }
 
@@ -712,7 +731,7 @@ export class DirectoryService {
       }
       await this.audit(tx, centerId, auth.userId, id ? 'schedule.updated' : 'schedule.created', 'class_schedule', saved.id);
       await this.sessions.apply(tx, centerId);
-      return this.presentSchedule(saved);
+      return presentSchedule(saved);
     }, auth.userId);
   }
 
@@ -769,12 +788,16 @@ export class DirectoryService {
         const requestedStatus = 'status' in input && (input.status === 'ACTIVE' || input.status === 'INACTIVE') ? input.status : undefined;
         const current = await tx.centerMembership.findFirst({ where: { userId: account.id, centerId, role, deletedAt: null } });
         if (current) {
-          const nextStatus = userId ? requestedStatus : (requestedStatus ?? 'ACTIVE');
-          if (current.status === 'INVITED' && nextStatus === 'ACTIVE') {
+          const decision = membershipStatusDecision({
+            current: current.status,
+            requested: requestedStatus,
+            explicitUpdate: Boolean(userId),
+          });
+          if (decision === 'INVITATION_PENDING') {
             throw new BadRequestException({ code: 'INVITATION_PENDING', message: 'Le compte reste invité tant que la personne n’a pas choisi son mot de passe.' });
           }
-          if (nextStatus && nextStatus !== current.status) {
-            await tx.centerMembership.update({ where: { id: current.id }, data: { status: nextStatus } });
+          if (decision) {
+            await tx.centerMembership.update({ where: { id: current.id }, data: { status: decision } });
           }
         } else {
           await tx.centerMembership.create({ data: { centerId, userId: account.id, role, status: 'ACTIVE' } });
@@ -799,20 +822,16 @@ export class DirectoryService {
   }
 
   private async syncEnrollments(tx: Tx, centerId: string, studentId: string, classIds: string[]) {
-    const desired = [...new Set(classIds)];
     const current = await tx.classEnrollment.findMany({
       where: { studentId, deletedAt: null },
       select: { id: true, classId: true },
     });
-    const currentIds = new Set(current.map((row) => row.classId));
-    for (const classId of desired) await this.requireClass(tx, classId, currentIds.has(classId));
-    for (const classId of desired) {
-      if (!currentIds.has(classId)) await this.enroll(tx, centerId, studentId, classId);
-    }
-    const stale = current.filter((row) => !desired.includes(row.classId));
-    if (stale.length > 0) {
+    const plan = enrollmentPlan(current, classIds);
+    for (const classId of plan.desired) await this.requireClass(tx, classId, plan.alreadyEnrolled.includes(classId));
+    for (const classId of plan.toEnroll) await this.enroll(tx, centerId, studentId, classId);
+    if (plan.stale.length > 0) {
       await tx.classEnrollment.updateMany({
-        where: { id: { in: stale.map((row) => row.id) } },
+        where: { id: { in: plan.stale.map((row) => row.id) } },
         data: { deletedAt: new Date() },
       });
     }
@@ -899,6 +918,12 @@ export class DirectoryService {
     return rows.map((row) => row.classId);
   }
 
+  private academicLevel(value: string | undefined): AcademicLevel | undefined {
+    if (!value) return undefined;
+    if ((ACADEMIC_LEVELS as readonly string[]).includes(value)) return value as AcademicLevel;
+    throw new BadRequestException({ code: 'VALIDATION', message: 'Niveau scolaire inconnu.' });
+  }
+
   private status<T extends string>(value: string | undefined, allowed: readonly T[]): T | undefined {
     if (!value) return undefined;
     if ((allowed as readonly string[]).includes(value)) return value as T;
@@ -933,216 +958,7 @@ export class DirectoryService {
     return date;
   }
 
-  private presentSchedule(row: {
-    id: string;
-    classId: string;
-    roomId: string | null;
-    weekday: string;
-    startTime: string;
-    endTime: string;
-    effectiveFrom: Date;
-    effectiveUntil: Date | null;
-    room: { name: string } | null;
-    class: { name: string; subject: string | null; teachers: { id: string; teacher: { firstName: string; lastName: string } }[] };
-  }) {
-    return {
-      id: row.id,
-      classId: row.classId,
-      className: row.class.name,
-      subject: row.class.subject,
-      roomId: row.roomId,
-      roomName: row.room?.name ?? null,
-      weekday: row.weekday,
-      startTime: row.startTime,
-      endTime: row.endTime,
-      effectiveFrom: row.effectiveFrom.toISOString().slice(0, 10),
-      effectiveUntil: row.effectiveUntil ? row.effectiveUntil.toISOString().slice(0, 10) : null,
-      teachers: row.class.teachers.map((teacher) => `${teacher.teacher.firstName} ${teacher.teacher.lastName}`),
-    };
-  }
-
   private audit(tx: Tx, centerId: string, actorUserId: string, action: string, entityType: string, entityId: string) {
     return tx.auditLog.create({ data: { centerId, actorUserId, action, entityType, entityId } });
   }
-}
-
-const studentInclude = {
-  classEnrollments: { where: { deletedAt: null }, include: { class: true } },
-  parents: { where: { deletedAt: null }, include: { parent: true } },
-} satisfies Prisma.StudentInclude;
-
-const studentDetailInclude = {
-  classEnrollments: {
-    where: { deletedAt: null },
-    include: {
-      class: {
-        include: {
-          teachers: { where: { deletedAt: null }, include: { teacher: true } },
-          schedules: { where: { deletedAt: null }, include: { room: { select: { name: true } } } },
-        },
-      },
-    },
-  },
-  parents: { where: { deletedAt: null }, include: { parent: true } },
-  pickupRequests: {
-    where: { deletedAt: null },
-    orderBy: { requestedAt: 'desc' },
-    take: 12,
-    include: { requestedBy: true, classSession: { include: { class: true } } },
-  },
-} satisfies Prisma.StudentInclude;
-
-const weekdayOrder = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
-
-const scheduleInclude = {
-  class: { include: { teachers: { where: { deletedAt: null }, include: { teacher: true } } } },
-  room: { select: { name: true } },
-} satisfies Prisma.ClassScheduleInclude;
-
-const classInclude = {
-  enrollments: { where: { deletedAt: null }, include: { student: true } },
-  teachers: { where: { deletedAt: null }, include: { teacher: true } },
-} satisfies Prisma.ClassInclude;
-
-function isUniqueViolation(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && (error as { code?: string }).code === 'P2002';
-}
-
-function isRoomExclusion(error: unknown): boolean {
-  const seen = new Set<unknown>();
-  const visit = (value: unknown): boolean => {
-    if (value == null || seen.has(value)) return false;
-    if (typeof value === 'string') return value.includes('class_schedules_room_no_overlap') || value.includes('23P01');
-    if (typeof value !== 'object') return false;
-    seen.add(value);
-    const record = value as { message?: unknown; code?: unknown; meta?: unknown; cause?: unknown };
-    if (record.code === '23P01') return true;
-    return visit(record.message) || visit(record.meta) || visit(record.cause);
-  };
-  return visit(error);
-}
-
-function presentRoom(row: {
-  id: string;
-  name: string;
-  description: string | null;
-  capacity: number | null;
-  isActive: boolean;
-  createdAt: Date;
-  updatedAt: Date;
-  _count: { schedules: number };
-}) {
-  return {
-    id: row.id,
-    name: row.name,
-    description: row.description,
-    capacity: row.capacity,
-    isActive: row.isActive,
-    createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
-    scheduleCount: row._count.schedules,
-  };
-}
-
-function presentStudent(student: Prisma.StudentGetPayload<{ include: typeof studentInclude }>) {
-  return {
-    id: student.id,
-    firstName: student.firstName,
-    lastName: student.lastName,
-    status: student.status,
-    dateOfBirth: student.dateOfBirth ? student.dateOfBirth.toISOString().slice(0, 10) : null,
-    notes: student.notes,
-    classes: student.classEnrollments.filter((enrollment) => !enrollment.class.deletedAt).map((enrollment) => ({
-      enrollmentId: enrollment.id,
-      id: enrollment.class.id,
-      name: enrollment.class.name,
-    })),
-    parents: student.parents.map((link) => ({
-      linkId: link.id,
-      id: link.parentUserId,
-      name: `${link.parent.firstName} ${link.parent.lastName}`,
-      email: link.parent.email,
-      phone: link.parent.phone,
-      relationship: link.relationship,
-      canRequestPickup: link.canRequestPickup,
-    })),
-  };
-}
-
-function presentStudentDetail(
-  student: Prisma.StudentGetPayload<{ include: typeof studentDetailInclude }>,
-  broad: boolean,
-  memberships: { userId: string; status: string }[],
-) {
-  const statusByUser = new Map(memberships.map((membership) => [membership.userId, membership.status]));
-  return {
-    id: student.id,
-    firstName: student.firstName,
-    lastName: student.lastName,
-    status: student.status,
-    dateOfBirth: student.dateOfBirth ? student.dateOfBirth.toISOString().slice(0, 10) : null,
-    notes: student.notes,
-    createdAt: student.createdAt.toISOString(),
-    classes: student.classEnrollments.filter((enrollment) => !enrollment.class.deletedAt).map((enrollment) => ({
-      enrollmentId: enrollment.id,
-      id: enrollment.class.id,
-      name: enrollment.class.name,
-      subject: enrollment.class.subject,
-      enrolledAt: enrollment.createdAt.toISOString(),
-      status: enrollment.class.status,
-      room: enrollment.class.room,
-      teachers: enrollment.class.teachers.map((assignment) => `${assignment.teacher.firstName} ${assignment.teacher.lastName}`),
-      schedules: [...enrollment.class.schedules].sort((left, right) => (
-        weekdayOrder.indexOf(left.weekday) - weekdayOrder.indexOf(right.weekday)
-        || left.startTime.localeCompare(right.startTime)
-        || left.effectiveFrom.toISOString().localeCompare(right.effectiveFrom.toISOString())
-        || left.id.localeCompare(right.id)
-      )).map((slot) => ({
-        id: slot.id,
-        weekday: slot.weekday,
-        startTime: slot.startTime,
-        endTime: slot.endTime,
-        roomName: slot.room?.name ?? null,
-        effectiveFrom: slot.effectiveFrom.toISOString().slice(0, 10),
-        effectiveUntil: slot.effectiveUntil ? slot.effectiveUntil.toISOString().slice(0, 10) : null,
-      })),
-    })),
-    parents: broad ? student.parents.map((link) => ({
-      linkId: link.id,
-      id: link.parentUserId,
-      name: `${link.parent.firstName} ${link.parent.lastName}`,
-      email: link.parent.email,
-      phone: link.parent.phone,
-      relationship: link.relationship,
-      canRequestPickup: link.canRequestPickup,
-      status: statusByUser.get(link.parentUserId) ?? null,
-    })) : [],
-    pickups: student.pickupRequests.map((request) => ({
-      id: request.id,
-      status: request.status,
-      requestedAt: request.requestedAt.toISOString(),
-      parentName: `${request.requestedBy.firstName} ${request.requestedBy.lastName}`,
-      className: request.classSession.class.deletedAt ? null : request.classSession.class.name,
-    })),
-  };
-}
-
-function presentClass(course: Prisma.ClassGetPayload<{ include: typeof classInclude }>) {
-  return {
-    id: course.id,
-    name: course.name,
-    subject: course.subject,
-    room: course.room,
-    status: course.status,
-    students: course.enrollments.filter((enrollment) => !enrollment.student.deletedAt).map((enrollment) => ({
-      enrollmentId: enrollment.id,
-      studentId: enrollment.studentId,
-      name: `${enrollment.student.firstName} ${enrollment.student.lastName}`,
-    })),
-    teachers: course.teachers.map((assignment) => ({
-      assignmentId: assignment.id,
-      teacherUserId: assignment.teacherUserId,
-      name: `${assignment.teacher.firstName} ${assignment.teacher.lastName}`,
-    })),
-  };
 }
