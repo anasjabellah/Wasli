@@ -6,13 +6,13 @@ import { Icon } from '@/components/app/icons';
 import { recordLabel } from '@/components/app/labels';
 import { useDash } from '@/components/app/locale';
 import { ParentDirectory } from '@/components/app/parent-directory';
-import { parentChildOptions, parentDirectoryRows, parentSearchItems, parentSearchPath, parentSearchWaiting } from '@/components/app/parent-page';
+import { parentCensus, parentChildOptions, parentDirectoryRows, parentSearchItems, parentSearchPath, parentSearchWaiting } from '@/components/app/parent-page';
 import { parentSaveRequest } from '@/components/app/parent-form';
 import { useAdmin, useRecords } from '@/components/app/records';
-import { DirectorySkeleton } from '@/components/app/skeleton';
+import { DirectorySkeleton, StatsCardSkeleton } from '@/components/app/skeleton';
 import { readableInitials, readableNameInitials } from '@/components/app/person-mark';
 import { StudentFilter } from '@/components/app/student-filter';
-import { ConfirmationDialog, DetailsDialog, ErrorState, FormDialog, LoadingState, PageHeader, SearchBar, SelectInput, StatusBadge, TextInput } from '@/components/app/ui';
+import { ConfirmationDialog, DetailsDialog, ErrorState, FormDialog, LoadingState, PageHeader, SearchBar, SelectInput, StatCard, StatusBadge, TextInput } from '@/components/app/ui';
 
 type Child = { linkId: string; studentId: string; studentName: string; relationship: string; canRequestPickup: boolean };
 type Parent = { id: string; firstName: string; lastName: string; email: string; phone: string | null; status: string; children: Child[] };
@@ -105,6 +105,9 @@ export default function ParentsPage() {
     return (
       <>
         <PageHeader title={text.pages['/app/parents']} lede={text.parentsLede} />
+        <div className="dk-kpi-grid">
+          {Array.from({ length: 4 }, (_, index) => <StatsCardSkeleton key={index} kpi />)}
+        </div>
         <DirectorySkeleton label={text.loading} columns={6} filters={3} />
       </>
     );
@@ -112,6 +115,7 @@ export default function ParentsPage() {
   if (!admin) return <ErrorState message={text.actionFailed} retry={text.retry} onRetry={() => undefined} />;
 
   const population = census.data.items;
+  const stats = parentCensus(population);
   const liveQuery = query.trim();
   const searched = parentSearchItems(search.data?.items, search.loadedPath, liveQuery, settled);
   const rows = parentDirectoryRows(population, searched, liveQuery, status, studentId);
@@ -148,6 +152,12 @@ export default function ParentsPage() {
       <PageHeader title={text.pages['/app/parents']} lede={text.parentsLede}>
         <button className="dk-btn" type="button" onClick={() => openParent()}>{text.newParent}</button>
       </PageHeader>
+      <section className="dk-kpi-grid" aria-label={text.pages['/app/parents']}>
+        <StatCard icon="parents" tone="default" label={text.pages['/app/parents']} value={stats.total} hint={text.parentTotalHint} />
+        <StatCard icon="check" tone="positive" label={text.statActive} value={stats.active} hint={text.parentActiveHint} />
+        <StatCard icon="alert" tone="warning" label={text.parentWithoutStudent} value={stats.unlinked} hint={text.parentWithoutStudentHint} />
+        <StatCard icon="parents" tone="secondary" label={text.links} value={stats.links} hint={text.kpiLinksHint} />
+      </section>
       <section className="dk-roster">
         <div className="dk-roster-bar">
           <SearchBar label={text.searchParents} placeholder={text.searchParents} value={query} onChange={setQuery} onSubmit={() => setSettled(query.trim())} />

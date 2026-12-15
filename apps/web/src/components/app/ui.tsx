@@ -30,6 +30,16 @@ export function PageHeader({
   );
 }
 
+export type StatTone = 'default' | 'secondary' | 'info' | 'positive' | 'warning' | 'danger';
+
+function statTone(tone: StatTone | undefined, accent?: 'lime' | 'blue' | 'navy' | 'violet'): StatTone {
+  if (tone) return tone;
+  if (accent === 'lime') return 'positive';
+  if (accent === 'blue') return 'info';
+  if (accent === 'violet' || accent === 'navy') return 'secondary';
+  return 'default';
+}
+
 export function StatCard({
   label,
   value,
@@ -37,6 +47,8 @@ export function StatCard({
   icon,
   accent,
   hint,
+  tone,
+  loading = false,
   lead = false,
   compact = false,
 }: {
@@ -46,32 +58,29 @@ export function StatCard({
   icon: IconName;
   accent?: 'lime' | 'blue' | 'navy' | 'violet';
   hint?: string;
+  tone?: StatTone;
+  loading?: boolean;
   lead?: boolean;
   compact?: boolean;
 }) {
-  if (hint !== undefined) {
-    const body = (
-      <>
-        <span className="dk-kpi-mark" aria-hidden="true"><Icon name={icon} size={16} /></span>
-        <span className="dk-kpi-title">{label}</span>
-        {href ? <span className="dk-kpi-go" aria-hidden="true"><Icon name="arrow" size={14} /></span> : null}
-        <strong>{value}</strong>
-        <span className="dk-kpi-hint">{hint}</span>
-      </>
-    );
-    const className = ['dk-kpi', lead ? 'dk-kpi-lead' : '', compact ? 'dk-kpi-compact' : '', compact && accent ? `is-${accent}` : ''].filter(Boolean).join(' ');
-    if (href) return <Link href={href} className={className}>{body}</Link>;
-    return <article className={className}>{body}</article>;
-  }
-  const body = (
+  const className = ['dk-kpi', `is-${statTone(tone, accent)}`, lead ? 'dk-kpi-lead' : '', compact ? 'dk-kpi-compact' : ''].filter(Boolean).join(' ');
+  const body = loading ? (
     <>
-      <span className={accent ? `dk-stat-icon ${accent}` : 'dk-stat-icon'}><Icon name={icon} size={18} /></span>
-      <span>{label}</span>
+      <span className="dk-kpi-mark" aria-hidden="true" />
+      <span className="dk-skel dk-skel-line" />
+      <span className="dk-skel dk-skel-value" />
+      <span className="dk-skel dk-skel-line short" />
+    </>
+  ) : (
+    <>
+      <span className="dk-kpi-mark" aria-hidden="true"><Icon name={icon} size={16} /></span>
+      <span className="dk-kpi-title">{label}</span>
       <strong>{value}</strong>
+      {hint ? <span className="dk-kpi-hint">{hint}</span> : null}
     </>
   );
-  if (href) return <Link href={href} className="dk-stat">{body}</Link>;
-  return <article className="dk-stat">{body}</article>;
+  if (href && !loading) return <Link href={href} className={className}>{body}</Link>;
+  return <article className={className} aria-busy={loading || undefined}>{body}</article>;
 }
 
 export function StatusBadge({ status, label }: { status: string; label: string }) {

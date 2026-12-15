@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
-import { Caveat, IBM_Plex_Sans_Arabic, Inter, Nunito } from 'next/font/google';
+import { Caveat, IBM_Plex_Sans_Arabic, Inter, Nunito, Poppins } from 'next/font/google';
 import { headers } from 'next/headers';
 import Script from 'next/script';
 import './globals.css';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-latin' });
 const display = Nunito({ subsets: ['latin'], weight: ['600', '700', '800'], variable: '--font-display' });
+const desk = Poppins({ subsets: ['latin'], weight: ['500', '600', '700'], variable: '--font-desk' });
 const script = Caveat({ subsets: ['latin'], weight: ['600', '700'], variable: '--font-script' });
 const arabic = IBM_Plex_Sans_Arabic({
   subsets: ['arabic'],
@@ -21,7 +22,7 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const nonce = (await headers()).get('x-nonce') || undefined;
   return (
-    <html lang="fr" className={`${inter.variable} ${display.variable} ${script.variable} ${arabic.variable}`} suppressHydrationWarning>
+    <html lang="fr" className={`${inter.variable} ${display.variable} ${desk.variable} ${script.variable} ${arabic.variable}`} suppressHydrationWarning>
       <body>
         <Script id="wasli-locale" nonce={nonce} strategy="beforeInteractive">{`
           (function () {

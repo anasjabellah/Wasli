@@ -4,8 +4,9 @@ import { useState } from 'react';
 import { capacityIssue, focusInvalid, hasIssues, issueText, nameIssue, notesIssue, paintIssue, roomIssues, type Issue } from '@/components/app/form-rules';
 import { useDash } from '@/components/app/locale';
 import { useAdmin, useRecords } from '@/components/app/records';
-import { DirectorySkeleton } from '@/components/app/skeleton';
-import { AreaInput, ConfirmationDialog, DataTable, DetailsDialog, EmptyState, ErrorState, FormDialog, PageHeader, RowAction, StatusBadge, TextInput } from '@/components/app/ui';
+import { DirectorySkeleton, StatsCardSkeleton } from '@/components/app/skeleton';
+import { AreaInput, ConfirmationDialog, DataTable, DetailsDialog, EmptyState, ErrorState, FormDialog, PageHeader, RowAction, StatCard, StatusBadge, TextInput } from '@/components/app/ui';
+import { roomCensus } from './room-census';
 
 type Room = {
   id: string;
@@ -75,6 +76,9 @@ export default function RoomsPage() {
     return (
       <>
         <PageHeader title={text.pages['/app/rooms']} lede={text.scheduleNote} />
+        <div className="dk-kpi-grid">
+          {Array.from({ length: 4 }, (_, index) => <StatsCardSkeleton key={index} kpi />)}
+        </div>
         <DirectorySkeleton label={text.loading} columns={5} />
       </>
     );
@@ -82,6 +86,7 @@ export default function RoomsPage() {
   if (!admin) return <ErrorState message={text.actionFailed} retry={text.retry} onRetry={() => undefined} />;
 
   const focus = records.data.items.find((room) => room.id === focusId) ?? null;
+  const rooms = roomCensus(records.data.items);
 
   return (
     <>
@@ -89,6 +94,12 @@ export default function RoomsPage() {
       <PageHeader title={text.pages['/app/rooms']} lede={text.scheduleNote}>
         <button className="dk-btn" type="button" onClick={() => edit()}>{text.newRoom}</button>
       </PageHeader>
+      <section className="dk-kpi-grid" aria-label={text.pages['/app/rooms']}>
+        <StatCard icon="rooms" tone="default" label={text.pages['/app/rooms']} value={rooms.total} hint={text.roomTotalHint} />
+        <StatCard icon="check" tone="positive" label={text.roomActive} value={rooms.active} hint={text.roomOpenHint} />
+        <StatCard icon="deactivate" tone="secondary" label={text.roomInactive} value={rooms.inactive} hint={text.roomClosedHint} />
+        <StatCard icon="schedules" tone="info" label={text.roomScheduled} value={rooms.scheduled} hint={text.roomScheduledHint} />
+      </section>
       <section className="dk-roster">
       {records.data.items.length === 0 ? <EmptyState icon="rooms">{text.noRooms}</EmptyState> : (
         <DataTable

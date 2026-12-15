@@ -13,12 +13,14 @@ export function parentCensus(parents: { status: string; children: readonly unkno
   active: number;
   inactive: number;
   unlinked: number;
+  links: number;
 } {
   return {
     total: parents.length,
     active: parents.filter((parent) => parent.status === 'ACTIVE').length,
     inactive: parents.filter((parent) => parent.status === 'INACTIVE').length,
     unlinked: parents.filter((parent) => parent.children.length === 0).length,
+    links: parents.reduce((sum, parent) => sum + parent.children.length, 0),
   };
 }
 

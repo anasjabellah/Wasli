@@ -13,7 +13,7 @@ import { Icon } from '@/components/app/icons';
 import { DirectorySkeleton } from '@/components/app/skeleton';
 import { StudentDirectory } from '@/components/app/student-directory';
 import { studentCensus } from '@/components/app/student-page';
-import { AreaInput, ConfirmationDialog, ErrorState, FormDialog, PageHeader, SearchBar, SelectInput, TextInput } from '@/components/app/ui';
+import { AreaInput, ConfirmationDialog, ErrorState, FormDialog, PageHeader, SearchBar, SelectInput, StatCard, TextInput } from '@/components/app/ui';
 
 type Student = {
   id: string;
@@ -117,11 +117,11 @@ export default function StudentsPage() {
       <PageHeader meta={text.studentsKicker} title={text.pages['/app/students']} lede={text.studentsLede}>
         {admin ? <button className="dk-btn" type="button" onClick={() => edit()}>{text.newStudent}</button> : null}
       </PageHeader>
-      <section className="dk-census" aria-label={text.studentsKicker}>
-        <CensusStat icon="students" accent="blue" label={text.statTotal} value={censusReady ? population.total : text.unavailable} />
-        <CensusStat icon="check" accent="lime" label={text.statActive} value={censusReady ? population.active : text.unavailable} />
-        <CensusStat icon="deactivate" accent="navy" label={text.statInactive} value={censusReady ? population.inactive : text.unavailable} />
-        <CensusStat icon="classes" accent="warm" label={text.statUnassigned} value={censusReady ? population.unassigned : text.unavailable} />
+      <section className="dk-kpi-grid" aria-label={text.studentsKicker}>
+        <StatCard icon="students" tone="default" label={text.statTotal} value={censusReady ? population.total : text.unavailable} />
+        <StatCard icon="check" tone="positive" label={text.statActive} value={censusReady ? population.active : text.unavailable} />
+        <StatCard icon="deactivate" tone="secondary" label={text.statInactive} value={censusReady ? population.inactive : text.unavailable} />
+        <StatCard icon="classes" tone="warning" label={text.statUnassigned} value={censusReady ? population.unassigned : text.unavailable} />
       </section>
       <section className="dk-roster">
         <div className="dk-roster-bar">
@@ -209,22 +209,3 @@ export default function StudentsPage() {
   );
 }
 
-function CensusStat({
-  icon,
-  accent,
-  label,
-  value,
-}: {
-  icon: 'students' | 'check' | 'deactivate' | 'classes';
-  accent: 'blue' | 'lime' | 'navy' | 'warm';
-  label: string;
-  value: number | string;
-}) {
-  return (
-    <article>
-      <span className={`dk-census-icon ${accent}`}><Icon name={icon} size={18} /></span>
-      <strong>{value}</strong>
-      <span className="dk-census-label">{label}</span>
-    </article>
-  );
-}

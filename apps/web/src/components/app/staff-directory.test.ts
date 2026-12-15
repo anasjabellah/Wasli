@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assignmentText, staffMembers, staffStatusLabel, visibleStaff } from './staff-directory';
+import { assignmentText, staffMembers, staffStatusLabel, teacherCensus, visibleStaff } from './staff-directory';
 
 const teacher = {
   id: 'teacher-1',
@@ -40,6 +40,14 @@ describe('staff directory', () => {
     expect(assignmentText(first!, (id) => subjects.get(id), { reception: 'Accueil', empty: 'Aucune classe affectée.', separator: ', ' })).toBe('Math Vilons · Math');
     expect(assignmentText(second!, () => 'Ignored', { reception: 'Accueil', empty: 'Aucune classe affectée.', separator: ', ' })).toBe('Accueil');
     expect(assignmentText({ ...first!, classes: [{ assignmentId: 'a2', classId: 'class-2', name: 'Arabic' }] }, () => 'Arabic', { reception: 'Accueil', empty: 'Aucune', separator: ', ' })).toBe('Arabic');
+  });
+
+  it('counts teacher memberships without treating reception as teachers', () => {
+    expect(teacherCensus([
+      teacher,
+      { ...teacher, id: 'teacher-2', status: 'ACTIVE', classes: [] },
+      { ...teacher, id: 'teacher-3', status: 'INACTIVE', classes: [{ assignmentId: 'a2', classId: 'class-2', name: 'Arabic' }] },
+    ])).toEqual({ total: 3, active: 1, inactive: 1, assigned: 2 });
   });
 
   it('labels an invited membership as pending acceptance', () => {

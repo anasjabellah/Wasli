@@ -122,7 +122,13 @@ export function describeRequestError(caught: unknown, fallback: string, timeout:
   return caught.message || fallback;
 }
 
-async function send<T>(path: string, options: { method?: string; body?: unknown; token?: string | null } = {}): Promise<T> {
+function requestSignal(signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(15000);
+  if (!signal || typeof AbortSignal.any !== 'function') return timeout;
+  return AbortSignal.any([signal, timeout]);
+}
+
+async function send<T>(path: string, options: { method?: string; body?: unknown; token?: string | null; signal?: AbortSignal } = {}): Promise<T> {
   const response = await fetch(`${apiUrl}/api/v1${path}`, {
     method: options.method ?? 'GET',
     headers: {
@@ -131,10 +137,18 @@ async function send<T>(path: string, options: { method?: string; body?: unknown;
       ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
     },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    signal: AbortSignal.timeout(15000),
+    signal: requestSignal(options.signal),
   });
   const text = await response.text();
-  const payload = text ? (JSON.parse(text) as T & { message?: string }) : ({} as T);
+  let payload: T & { message?: string };
+  try {
+    payload = text ? (JSON.parse(text) as T & { message?: string }) : ({} as T & { message?: string });
+  } catch {
+    const failure = new Error('Invalid response') as ApiError;
+    failure.status = response.status || 502;
+    failure.code = 'SERVICE_UNAVAILABLE';
+    throw failure;
+  }
   if (!response.ok) {
     const body = payload as { message?: string; code?: string; rejectionReason?: string | null; centerName?: string };
     const failure = new Error(body.message ?? 'Request failed') as ApiError;
@@ -212,8 +226,8 @@ export async function registerCenter(body: {
   return send('/centers/registrations', { method: 'POST', body });
 }
 
-export async function staffGet<T>(path: string): Promise<T> {
-  return authorized<T>(path, 'GET');
+export async function staffGet<T>(path: string, signal?: AbortSignal): Promise<T> {
+  return authorized<T>(path, 'GET', undefined, signal);
 }
 
 export async function staffWrite<T>(path: string, method: 'POST' | 'PATCH' | 'DELETE', body?: unknown): Promise<T> {
@@ -224,15 +238,15 @@ function isUnauthorized(error: unknown): boolean {
   return error instanceof Error && (error as ApiError).status === 401;
 }
 
-async function authorized<T>(path: string, method: string, body?: unknown): Promise<T> {
+async function authorized<T>(path: string, method: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const session = readSession();
   if (!session) throw new Error('Connectez-vous.');
   try {
-    return await send<T>(path, { method, token: session.accessToken, body });
+    return await send<T>(path, { method, token: session.accessToken, body, signal });
   } catch (error) {
     if (!isUnauthorized(error)) throw error;
     const outcome = await refreshShared();
-    if (outcome.status === 'ready') return send<T>(path, { method, token: outcome.accessToken, body });
+    if (outcome.status === 'ready') return send<T>(path, { method, token: outcome.accessToken, body, signal });
     if (outcome.status === 'rejected') throw new SessionExpiredError();
     if (outcome.status === 'unavailable') throw new SessionUnavailableError();
     throw error;

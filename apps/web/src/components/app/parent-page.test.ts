@@ -34,7 +34,7 @@ const inactive: ParentRow = {
 
 describe('parent directory', () => {
   it('counts the parents the directory returned, including invited accounts only in the total', () => {
-    expect(parentCensus([amina, invited, inactive])).toEqual({ total: 3, active: 1, inactive: 1, unlinked: 1 });
+    expect(parentCensus([amina, invited, inactive])).toEqual({ total: 3, active: 1, inactive: 1, unlinked: 1, links: 3 });
   });
 
   it('matches a parent by name, email, or phone without dropping the other fields', () => {

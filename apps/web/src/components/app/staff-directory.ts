@@ -61,6 +61,21 @@ export function staffMembers(
   });
 }
 
+/** Teacher accounts only. Reception staff are a different membership and are not included. */
+export function teacherCensus(teachers: { status: string; classes: readonly unknown[] }[]): {
+  total: number;
+  active: number;
+  inactive: number;
+  assigned: number;
+} {
+  return {
+    total: teachers.length,
+    active: teachers.filter((teacher) => teacher.status === 'ACTIVE').length,
+    inactive: teachers.filter((teacher) => teacher.status === 'INACTIVE').length,
+    assigned: teachers.filter((teacher) => teacher.classes.length > 0).length,
+  };
+}
+
 export function visibleStaff(
   members: StaffMember[],
   filter: { query: string; status: string; kind: string },

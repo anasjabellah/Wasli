@@ -3,7 +3,7 @@
 import { Icon } from '@/components/app/icons';
 import { recordLabel, weekdayLabel } from '@/components/app/labels';
 import { useDash } from '@/components/app/locale';
-import { StatusBadge } from '@/components/app/ui';
+import { StatCard, StatusBadge } from '@/components/app/ui';
 import { classInitials, roomNames, type Course, type Slot, type Student, type Teacher } from './class-directory';
 
 export function ClassProfile({
@@ -41,11 +41,11 @@ export function ClassProfile({
   const teacherStatus = new Map(teachers.map((teacher) => [teacher.id, teacher.status]));
   return (
     <>
-      <div className="dk-profile-stats">
-        <ProfileStat icon="students" label={text.students} value={String(course.students.length)} />
-        <ProfileStat icon="teachers" label={text.teachers} value={String(course.teachers.length)} />
-        <ProfileStat icon="schedules" label={text.scheduleCount} value={sessionValue} />
-        <ProfileStat icon="rooms" label={text.pages['/app/rooms']} value={slots ? String(rooms.length) : scheduleError ? text.unavailable : text.loading} />
+      <div className="dk-kpi-grid">
+        <StatCard icon="students" tone="info" label={text.students} value={course.students.length} />
+        <StatCard icon="teachers" tone="secondary" label={text.teachers} value={course.teachers.length} />
+        <StatCard icon="schedules" tone="default" label={text.scheduleCount} value={sessionValue} />
+        <StatCard icon="rooms" tone="default" label={text.pages['/app/rooms']} value={slots ? rooms.length : scheduleError ? text.unavailable : text.loading} />
       </div>
       <section className="dk-profile-section" aria-labelledby="class-students">
         <div className="dk-profile-section-head">
@@ -132,11 +132,3 @@ export function ClassProfile({
   );
 }
 
-function ProfileStat({ icon, label, value }: { icon: 'students' | 'teachers' | 'schedules' | 'rooms'; label: string; value: string }) {
-  return (
-    <article className="dk-profile-stat">
-      <span><Icon name={icon} size={14} />{label}</span>
-      <strong>{value}</strong>
-    </article>
-  );
-}

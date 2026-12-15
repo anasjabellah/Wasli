@@ -33,9 +33,19 @@ const knownCodes: Record<string, keyof DashText> = {
 export function staffFeedback(caught: unknown, text: DashText, fallback = text.toastFailed): string {
   if (!(caught instanceof Error)) return fallback;
   if (caught.name === 'TimeoutError' || /timed out|timeout/i.test(caught.message)) return text.loadTimeout;
-  if (caught.name === 'SessionExpiredError' || caught.name === 'SessionUnavailableError') return text.actionFailed;
   const code = (caught as ApiError).code;
-  if (code === 'SESSION_EXPIRED' || code === 'SESSION_UNAVAILABLE') return text.actionFailed;
+  const status = (caught as ApiError).status;
+  if (caught.name === 'SessionExpiredError' || code === 'SESSION_EXPIRED') return text.actionFailed;
+  if (
+    caught.name === 'SessionUnavailableError' ||
+    code === 'SESSION_UNAVAILABLE' ||
+    code === 'SERVICE_UNAVAILABLE' ||
+    status === 503 ||
+    status === 500 ||
+    (caught instanceof TypeError && /failed to fetch|network|load failed/i.test(caught.message))
+  ) {
+    return text.serviceUnavailable;
+  }
   if (code === 'SCHEDULE_CONFLICT') {
     if (caught.message.includes('enseignant')) return text.toastScheduleTeacher;
     if (caught.message.includes('classe')) return text.toastScheduleClass;

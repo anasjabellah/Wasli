@@ -138,11 +138,11 @@ export default function SchedulesPage() {
         </div>
         {admin ? <button className="dk-btn" type="button" onClick={() => edit()}>{text.newSchedule}</button> : null}
       </header>
-      <div className="dk-stats dk-tt-stats">
-        <StatCard icon="schedules" accent="blue" label={text.scheduleCount} value={stats.slots} />
-        <StatCard icon="classes" accent="lime" label={text.kpiSubjects} value={stats.subjects} />
-        <StatCard icon="teachers" accent="navy" label={text.teachers} value={stats.teachers} />
-        <StatCard icon="rooms" accent="violet" label={text.pages['/app/rooms']} value={stats.rooms} />
+      <div className="dk-kpi-grid">
+        <StatCard icon="schedules" tone="info" label={text.scheduleCount} value={stats.slots} />
+        <StatCard icon="classes" tone="secondary" label={text.kpiSubjects} value={stats.subjects} />
+        <StatCard icon="teachers" tone="default" label={text.teachers} value={stats.teachers} />
+        <StatCard icon="rooms" tone="default" label={text.pages['/app/rooms']} value={stats.rooms} />
       </div>
       <div className="dk-tt-bar">
         <div className="dk-tt-moves">

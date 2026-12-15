@@ -511,6 +511,10 @@ export class PickupService {
           const synced = [];
           for (const request of found) {
             const next = await this.syncSchedule(tx, request, auth);
+            if (next === request) {
+              synced.push(request);
+              continue;
+            }
             synced.push(
               await tx.pickupRequest.findFirstOrThrow({
                 where: { id: next.id },

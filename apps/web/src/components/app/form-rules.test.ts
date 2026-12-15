@@ -56,5 +56,17 @@ describe('staff feedback', () => {
     expect(staffFeedback(technical, dashCopy.fr)).toBe(dashCopy.fr.toastFailed);
     expect(staffFeedback(technical, dashCopy.fr, dashCopy.fr.actionFailed)).toBe(dashCopy.fr.actionFailed);
     expect(staffFeedback(technical, dashCopy.fr)).not.toContain('uuid');
+
+    const unavailable = new Error('Transaction already closed') as ApiError;
+    unavailable.code = 'SERVICE_UNAVAILABLE';
+    unavailable.status = 503;
+    expect(staffFeedback(unavailable, dashCopy.fr, dashCopy.fr.actionFailed)).toBe(dashCopy.fr.serviceUnavailable);
+    expect(staffFeedback(unavailable, dashCopy.ar, dashCopy.ar.actionFailed)).toBe(dashCopy.ar.serviceUnavailable);
+    const internal = new Error('Internal server error') as ApiError;
+    internal.status = 500;
+    expect(staffFeedback(internal, dashCopy.fr, dashCopy.fr.actionFailed)).toBe(dashCopy.fr.serviceUnavailable);
+    expect(staffFeedback(internal, dashCopy.fr)).not.toContain('Internal');
+    const offline = new TypeError('Failed to fetch');
+    expect(staffFeedback(offline, dashCopy.fr, dashCopy.fr.actionFailed)).toBe(dashCopy.fr.serviceUnavailable);
   });
 });

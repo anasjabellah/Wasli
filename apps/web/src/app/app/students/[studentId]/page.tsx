@@ -158,10 +158,10 @@ export default function StudentDetailsPage() {
       <SkeletonRegion label={text.loading}>
         <div className="dk-student">
           <PageHeaderSkeleton />
-          <div className="dk-student-stats">
-            <StatsCardSkeleton />
-            <StatsCardSkeleton />
-            <StatsCardSkeleton />
+          <div className="dk-kpi-grid">
+            <StatsCardSkeleton kpi />
+            <StatsCardSkeleton kpi />
+            <StatsCardSkeleton kpi />
           </div>
         </div>
       </SkeletonRegion>
@@ -218,10 +218,10 @@ export default function StudentDetailsPage() {
         </div>
       </header>
 
-      <div className="dk-student-stats">
-        <StatCard label={text.age} value={born === null ? text.unavailable : born} icon="calendar" />
-        <StatCard label={text.activeClasses} value={activeEnrollmentCount(student.classes)} icon="classes" accent="blue" />
-        {canSeeParents ? <StatCard label={text.linkedParents} value={student.parents.length} icon="parents" accent="navy" /> : null}
+      <div className="dk-kpi-grid">
+        <StatCard label={text.age} value={born === null ? text.unavailable : born} icon="calendar" tone="default" />
+        <StatCard label={text.activeClasses} value={activeEnrollmentCount(student.classes)} icon="classes" tone="positive" />
+        {canSeeParents ? <StatCard label={text.linkedParents} value={student.parents.length} icon="parents" tone="info" /> : null}
       </div>
 
       <div className="dk-student-layout">

@@ -6,10 +6,10 @@ import { Icon } from '@/components/app/icons';
 import { recordLabel } from '@/components/app/labels';
 import { useDash } from '@/components/app/locale';
 import { useAdmin, useRecords } from '@/components/app/records';
-import { staffMembers, staffStatusLabel, visibleStaff, type StaffKind, type StaffMember } from '@/components/app/staff-directory';
-import { DirectorySkeleton } from '@/components/app/skeleton';
+import { staffMembers, staffStatusLabel, teacherCensus, visibleStaff, type StaffKind, type StaffMember } from '@/components/app/staff-directory';
+import { DirectorySkeleton, StatsCardSkeleton } from '@/components/app/skeleton';
 import { OverflowPills } from '@/components/app/overflow-pills';
-import { ConfirmationDialog, DataTable, DetailsDialog, ErrorState, FormDialog, PageHeader, PersonMark, RowAction, SearchBar, SelectInput, StatusBadge, TextInput } from '@/components/app/ui';
+import { ConfirmationDialog, DataTable, DetailsDialog, ErrorState, FormDialog, PageHeader, PersonMark, RowAction, SearchBar, SelectInput, StatCard, StatusBadge, TextInput } from '@/components/app/ui';
 
 type Teacher = {
   id: string;
@@ -69,6 +69,7 @@ export default function TeachersPage() {
   const [assignIssue, setAssignIssue] = useState<Issue | undefined>();
   const classLegendId = useId();
   const records = useRecords<{ items: Teacher[] }>(`/directory/teachers${submitted ? `?q=${encodeURIComponent(submitted)}` : ''}`);
+  const directory = useRecords<{ items: Teacher[] }>('/directory/teachers');
   const reception = useRecords<{ items: ReceptionAccount[] }>('/directory/reception');
   const classes = useRecords<{ items: Course[] }>('/directory/classes');
   const statusLabels = { active: recordLabel('ACTIVE', locale), inactive: recordLabel('INACTIVE', locale), invited: text.staffInvitePending };
@@ -113,14 +114,20 @@ export default function TeachersPage() {
     if (editing) {
       const body = { ...profile, ...(trimmed.status === 'INVITED' ? {} : { status: trimmed.status }) };
       const ok = await records.mutate(`/directory/teachers/${editing.id}`, 'PATCH', body, text.teacherUpdated);
-      if (ok) setOpen(false);
+      if (ok) {
+        directory.reload();
+        setOpen(false);
+      }
       return;
     }
     const body = { ...profile, email: trimmed.email };
     const ok = kind === 'RECEPTION'
       ? await reception.mutate('/directory/reception', 'POST', body, text.receptionAdded)
       : await records.mutate('/directory/teachers', 'POST', body, text.teacherAdded);
-    if (ok) setOpen(false);
+    if (ok) {
+      if (kind === 'TEACHER') directory.reload();
+      setOpen(false);
+    }
   }
 
   const members = staffMembers(records.data?.items ?? [], reception.data?.items ?? []);
@@ -138,12 +145,16 @@ export default function TeachersPage() {
     return (
       <>
         <PageHeader title={text.pages['/app/teachers']} lede={text.teachersLede} />
+        <div className="dk-kpi-grid">
+          {Array.from({ length: 4 }, (_, index) => <StatsCardSkeleton key={index} kpi />)}
+        </div>
         <DirectorySkeleton label={text.loading} columns={6} filters={3} />
       </>
     );
   }
   if (!admin) return <ErrorState message={text.actionFailed} retry={text.retry} onRetry={() => undefined} />;
 
+  const teacherStats = directory.data ? teacherCensus(directory.data.items) : null;
   const roleLabel = role === 'TEACHER' ? text.roleTeacher : role === 'RECEPTION' ? text.roleReception : '';
   const filters = [
     submitted ? { key: 'q', label: submitted, clear: () => { setQuery(''); setSubmitted(''); } } : null,
@@ -156,6 +167,12 @@ export default function TeachersPage() {
       <PageHeader title={text.pages['/app/teachers']} lede={text.teachersLede}>
         <button className="dk-btn" type="button" onClick={openCreate}>+ {text.addMember}</button>
       </PageHeader>
+      <section className="dk-kpi-grid" aria-label={text.teachers}>
+        <StatCard icon="teachers" tone="default" label={text.teachers} value={teacherStats ? teacherStats.total : text.unavailable} hint={text.teacherTotalHint} />
+        <StatCard icon="check" tone="positive" label={text.statActive} value={teacherStats ? teacherStats.active : text.unavailable} hint={text.teacherActiveHint} />
+        <StatCard icon="deactivate" tone="secondary" label={text.statInactive} value={teacherStats ? teacherStats.inactive : text.unavailable} hint={text.teacherInactiveHint} />
+        <StatCard icon="classes" tone="info" label={text.teacherAssigned} value={teacherStats ? teacherStats.assigned : text.unavailable} hint={text.teacherAssignedHint} />
+      </section>
       <section className="dk-roster">
         <div className="dk-roster-bar">
           <SearchBar label={text.search} placeholder={text.search} value={query} onChange={setQuery} onSubmit={() => setSubmitted(query.trim())} />
@@ -338,7 +355,7 @@ export default function TeachersPage() {
             requestAnimationFrame(() => focusInvalid(formNode));
             return;
           }
-          void records.mutate('/directory/teacher-classes', 'POST', { teacherUserId: assignFor.id, classId }, text.assignmentAdded).then((ok) => { if (ok) setAssignFor(null); });
+          void records.mutate('/directory/teacher-classes', 'POST', { teacherUserId: assignFor.id, classId }, text.assignmentAdded).then((ok) => { if (ok) { directory.reload(); setAssignFor(null); } });
         }}>
           <fieldset className={assignIssue ? 'dk-class-pick invalid' : 'dk-class-pick'} tabIndex={availableClasses.length === 0 ? -1 : undefined} aria-invalid={assignIssue && availableClasses.length === 0 ? true : undefined}>
             <legend id={classLegendId}>{text.className}</legend>
@@ -386,7 +403,7 @@ export default function TeachersPage() {
         cancelLabel={text.cancel}
         onClose={() => setUnassign(null)}
         onConfirm={() => {
-          if (unassign) void records.mutate(`/directory/teacher-classes/${unassign.id}`, 'DELETE', undefined, text.assignmentRemoved).then((ok) => { if (ok) setUnassign(null); });
+          if (unassign) void records.mutate(`/directory/teacher-classes/${unassign.id}`, 'DELETE', undefined, text.assignmentRemoved).then((ok) => { if (ok) { directory.reload(); setUnassign(null); } });
         }}
       />
     </div>

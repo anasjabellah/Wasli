@@ -7,7 +7,7 @@ import { recordLabel } from '@/components/app/labels';
 import { useDash } from '@/components/app/locale';
 import { useAdmin, useRecords } from '@/components/app/records';
 import { Skeleton, SkeletonRegion, StatsCardSkeleton } from '@/components/app/skeleton';
-import { ConfirmationDialog, DetailsDialog, ErrorState, FilterBar, FormDialog, SearchBar, SelectInput, StatusBadge, TextInput } from '@/components/app/ui';
+import { ConfirmationDialog, DetailsDialog, ErrorState, FilterBar, FormDialog, SearchBar, SelectInput, StatCard, StatusBadge, TextInput } from '@/components/app/ui';
 import { ClassCardList } from './class-cards';
 import { sortSlots, subjectTone, type Course, type Slot, type Student, type Teacher } from './class-directory';
 import { ClassProfile } from './class-profile';
@@ -119,11 +119,11 @@ export default function ClassesPage() {
       {records.error && !records.data ? <ErrorState message={records.error} retry={text.retry} onRetry={records.reload} /> : null}
       {!records.data && !records.error ? (
         <SkeletonRegion label={text.loading}>
-          <div className="dk-class-stats">
-            <StatsCardSkeleton />
-            <StatsCardSkeleton />
-            <StatsCardSkeleton />
-            <StatsCardSkeleton />
+          <div className="dk-kpi-grid">
+            <StatsCardSkeleton kpi />
+            <StatsCardSkeleton kpi />
+            <StatsCardSkeleton kpi />
+            <StatsCardSkeleton kpi />
           </div>
           <div className="dk-class-grid">
             <article className="dk-class-card"><Skeleton className="dk-skel-line" /><Skeleton className="dk-skel-line short" /><Skeleton className="dk-skel-line" /></article>
@@ -135,11 +135,11 @@ export default function ClassesPage() {
 
       {records.data ? (
         <>
-          <section className="dk-class-stats" aria-label={text.statClasses}>
-            <ClassStat icon="classes" accent="blue" label={text.statClasses} value={census.data ? catalog.length : text.loading} />
-            <ClassStat icon="students" accent="lime" label={text.statStudents} value={census.data ? studentTotal : text.loading} />
-            <ClassStat icon="teachers" accent="violet" label={text.statTeachers} value={census.data ? teacherTotal : text.loading} />
-            <ClassStat icon="schedules" accent="navy" label={text.scheduleCount} value={sessionTotal === null ? (schedules.error ? text.unavailable : text.loading) : sessionTotal} />
+          <section className="dk-kpi-grid" aria-label={text.statClasses}>
+            <StatCard icon="classes" tone="default" label={text.statClasses} value={census.data ? catalog.length : text.loading} />
+            <StatCard icon="students" tone="info" label={text.statStudents} value={census.data ? studentTotal : text.loading} />
+            <StatCard icon="teachers" tone="secondary" label={text.statTeachers} value={census.data ? teacherTotal : text.loading} />
+            <StatCard icon="schedules" tone="default" label={text.scheduleCount} value={sessionTotal === null ? (schedules.error ? text.unavailable : text.loading) : sessionTotal} />
           </section>
           {records.error ? <p className="dk-error dk-classes-note" role="alert">{records.error}</p> : null}
           {census.error && !census.data ? <p className="dk-error dk-classes-note" role="alert">{census.error}</p> : null}
@@ -283,12 +283,3 @@ export default function ClassesPage() {
   );
 }
 
-function ClassStat({ icon, accent, label, value }: { icon: 'classes' | 'students' | 'teachers' | 'schedules'; accent: 'blue' | 'lime' | 'violet' | 'navy'; label: string; value: number | string }) {
-  return (
-    <article className="dk-stat">
-      <span className={`dk-stat-icon ${accent}`}><Icon name={icon} size={18} /></span>
-      <span>{label}</span>
-      <strong>{value}</strong>
-    </article>
-  );
-}

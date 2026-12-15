@@ -157,8 +157,8 @@ export function ScheduleSkeleton({ label }: { label: string }) {
   return (
     <SkeletonRegion label={label}>
       <div className="dk-tt" aria-hidden="true">
-        <div className="dk-stats dk-tt-stats">
-          {Array.from({ length: 4 }, (_, index) => <StatsCardSkeleton key={index} />)}
+        <div className="dk-kpi-grid">
+          {Array.from({ length: 4 }, (_, index) => <StatsCardSkeleton key={index} kpi />)}
         </div>
         <div className="dk-tt-bar"><Skeleton className="dk-skel-line" style={{ width: '240px' }} /></div>
         <article className="dk-tt-day is-selected">
@@ -179,28 +179,31 @@ export function DashboardSkeleton({ label, admin = true, links = 6 }: { label: s
           <Skeleton className="dk-skel-heading" />
           <Skeleton className="dk-skel-lede" />
         </div>
+        <Skeleton className="dk-skel-live" />
       </header>
       <div className="dk-kpi-row">
         {Array.from({ length: primary }, (_, index) => <StatsCardSkeleton key={index} kpi />)}
       </div>
       <div className="dk-stage">
         <PickupQueueSkeleton />
-        <TimelineSkeleton />
-      </div>
-      <div className="dk-floor">
-        <article className="dk-status-card is-preparing" aria-hidden="true"><Skeleton className="dk-skel-value" /></article>
-        <article className="dk-status-card is-ready" aria-hidden="true"><Skeleton className="dk-skel-value" /></article>
-        <nav className="dk-jump" aria-hidden="true">
-          <div className="dk-jump-list">
-            {Array.from({ length: links }, (_, index) => (
-              <article className="dk-skel-link" key={index}>
-                <Skeleton className="dk-skel-icon" />
-                <Skeleton className="dk-skel-line" />
-              </article>
-            ))}
+        <div className="dk-aside">
+          <TimelineSkeleton />
+          <div className="dk-aside-metrics">
+            <article className="dk-status-card is-preparing" aria-hidden="true"><Skeleton className="dk-skel-value" /></article>
+            <article className="dk-status-card is-ready" aria-hidden="true"><Skeleton className="dk-skel-value" /></article>
           </div>
-        </nav>
+        </div>
       </div>
+      <nav className="dk-jump" aria-hidden="true">
+        <div className="dk-jump-list">
+          {Array.from({ length: links }, (_, index) => (
+            <article className="dk-skel-link" key={index}>
+              <Skeleton className="dk-skel-icon" />
+              <Skeleton className="dk-skel-line" />
+            </article>
+          ))}
+        </div>
+      </nav>
     </SkeletonRegion>
   );
 }

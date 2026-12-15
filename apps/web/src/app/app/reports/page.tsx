@@ -1,10 +1,26 @@
 'use client';
 
+import type { IconName } from '@/components/app/icons';
 import { statusLabel } from '@/components/app/labels';
 import { Remote } from '@/components/app/loader';
 import { useDash } from '@/components/app/locale';
-import { PageHeaderSkeleton, Skeleton, SkeletonRegion } from '@/components/app/skeleton';
-import { EmptyState, PageHeader, StatusBadge } from '@/components/app/ui';
+import { PageHeaderSkeleton, SkeletonRegion, StatsCardSkeleton } from '@/components/app/skeleton';
+import { EmptyState, PageHeader, StatCard, type StatTone } from '@/components/app/ui';
+
+function reportTone(status: string): StatTone {
+  if (['READY', 'HANDED_OVER', 'COMPLETED', 'ACTIVE'].includes(status)) return 'positive';
+  if (['PREPARING', 'NOTIFIED', 'IN_PROGRESS'].includes(status)) return 'info';
+  if (['PENDING', 'PENDING_APPROVAL', 'SCHEDULED', 'INVITED', 'DELAYED'].includes(status)) return 'warning';
+  if (['CANCELLED', 'REJECTED', 'EXPIRED', 'SUSPENDED'].includes(status)) return 'danger';
+  return 'default';
+}
+
+function reportIcon(status: string): IconName {
+  if (status === 'READY' || status === 'HANDED_OVER' || status === 'COMPLETED') return 'check';
+  if (status === 'PREPARING' || status === 'SCHEDULED' || status === 'DELAYED') return 'clock';
+  if (status === 'CANCELLED' || status === 'REJECTED' || status === 'EXPIRED' || status === 'SUSPENDED') return 'alert';
+  return 'pickups';
+}
 
 export default function ReportsPage() {
   const { locale, text } = useDash();
@@ -15,30 +31,21 @@ export default function ReportsPage() {
       skeleton={(
         <SkeletonRegion label={text.loading}>
           <PageHeaderSkeleton />
-          <div className="dk-card dk-bars" aria-hidden="true">
-            {Array.from({ length: 4 }, (_, index) => (
-              <div key={index}>
-                <Skeleton className="dk-skel-line" />
-                <Skeleton className="dk-skel-line" style={{ height: 8, width: '100%', borderRadius: 99 }} />
-              </div>
-            ))}
+          <div className="dk-kpi-grid">
+            {Array.from({ length: 4 }, (_, index) => <StatsCardSkeleton key={index} kpi />)}
           </div>
         </SkeletonRegion>
       )}
       render={(data) => {
         const entries = Object.entries(data.counts);
-        const max = Math.max(1, ...entries.map(([, count]) => count));
         const empty = entries.every(([, count]) => count === 0);
         return (
           <>
             <PageHeader title={text.pages['/app/reports']} lede={text.reportsNote} />
             {empty ? <EmptyState>{text.noReports}</EmptyState> : (
-              <div className="dk-card dk-bars">
+              <div className="dk-kpi-grid">
                 {entries.map(([status, count]) => (
-                  <div key={status}>
-                    <span><StatusBadge status={status} label={statusLabel(status, locale)} /> · {count}</span>
-                    <div className="dk-meter"><span style={{ width: `${(count / max) * 100}%` }} /></div>
-                  </div>
+                  <StatCard key={status} icon={reportIcon(status)} tone={reportTone(status)} label={statusLabel(status, locale)} value={count} />
                 ))}
               </div>
             )}

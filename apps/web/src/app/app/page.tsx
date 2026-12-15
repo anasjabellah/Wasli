@@ -3,7 +3,7 @@
 import { ACTIVE_PICKUP_STATUSES, type AccountProfile, type StaffPickup } from '@wasli/shared';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { activityLabel, formatClock, formatStamp, statusLabel } from '@/components/app/labels';
+import { activityLabel, formatClock, formatDay, formatStamp, statusLabel } from '@/components/app/labels';
 import { useDash } from '@/components/app/locale';
 import { readableNameInitials } from '@/components/app/person-mark';
 import { DashboardSkeleton } from '@/components/app/skeleton';
@@ -100,6 +100,8 @@ export default function OverviewPage() {
 
   const greeting = `${text.overviewHello}${user ? `${text.helloComma}${user.firstName}` : ''}`;
   const queueLabel = (value: string) => (QUEUE_RTL.test(value) ? <bdi>{value}</bdi> : value);
+  const now = new Date();
+  const todayValue = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
   return (
     <div className="dk-overview">
@@ -108,15 +110,20 @@ export default function OverviewPage() {
           <h1>{greeting}</h1>
           <p className="dk-welcome-meta">
             {data.center?.name ? <span className="dk-welcome-center">{queueLabel(data.center.name)}</span> : null}
+            <time dateTime={todayValue}>{formatDay(now, locale)}</time>
             <span>{text.overviewLede}</span>
           </p>
         </div>
+        <Link href="/app/pickups" className="dk-live">
+          <b>{active}</b>
+          <span>{text.active}</span>
+        </Link>
       </header>
       <div className="dk-kpi-row">
-        {directory ? <StatCard label={text.students} value={directory.students} hint={text.kpiStudentsHint} href="/app/students" icon="students" /> : null}
-        {directory ? <StatCard label={text.links} value={directory.links} hint={text.kpiLinksHint} href="/app/parents" icon="parents" /> : null}
-        {directory ? <StatCard label={text.teachers} value={directory.teachers} hint={text.kpiTeachersHint} href="/app/teachers" icon="teachers" /> : null}
-        <StatCard label={text.active} value={active} hint={text.kpiActiveHint} href="/app/pickups" icon="pickups" />
+        {directory ? <StatCard label={text.students} value={directory.students} hint={text.kpiStudentsHint} href="/app/students" icon="students" tone="default" /> : null}
+        {directory ? <StatCard label={text.links} value={directory.links} hint={text.kpiLinksHint} href="/app/parents" icon="parents" tone="secondary" /> : null}
+        {directory ? <StatCard label={text.teachers} value={directory.teachers} hint={text.kpiTeachersHint} href="/app/teachers" icon="teachers" tone="info" /> : null}
+        <StatCard label={text.active} value={active} hint={text.kpiActiveHint} href="/app/pickups" icon="pickups" tone="positive" />
       </div>
       <div className="dk-stage">
         <section className="dk-panel-card dk-queue">
@@ -160,6 +167,7 @@ export default function OverviewPage() {
             <Link href="/app/pickups">{`${text.overviewQueueAll} ${'\u2066'}(${active})${'\u2069'}`}</Link>
           </footer>
         </section>
+        <div className="dk-aside">
         <section className="dk-panel-card dk-recent">
           <header>
             <h2 className="dk-panel-title">
@@ -185,19 +193,23 @@ export default function OverviewPage() {
             </ol>
           )}
         </section>
+        <div className="dk-aside-metrics">
+          <Link href="/app/pickups" className="dk-status-card is-preparing">
+            <span className="dk-status-mark" aria-hidden="true"><Icon name="clock" size={16} /></span>
+            <span>{text.preparing}</span>
+            <strong>{data.counts.PREPARING ?? 0}</strong>
+            <small>{text.kpiPreparingHint}</small>
+          </Link>
+          <Link href="/app/pickups" className="dk-status-card is-ready">
+            <span className="dk-status-mark" aria-hidden="true"><Icon name="check" size={16} /></span>
+            <span>{text.ready}</span>
+            <strong>{data.counts.READY ?? 0}</strong>
+            <small>{text.kpiReadyHint}</small>
+          </Link>
+        </div>
+        </div>
       </div>
-      <div className="dk-floor">
-        <Link href="/app/pickups" className="dk-status-card is-preparing">
-          <span>{text.preparing}</span>
-          <strong>{data.counts.PREPARING ?? 0}</strong>
-          <small>{text.kpiPreparingHint}</small>
-        </Link>
-        <Link href="/app/pickups" className="dk-status-card is-ready">
-          <span>{text.ready}</span>
-          <strong>{data.counts.READY ?? 0}</strong>
-          <small>{text.kpiReadyHint}</small>
-        </Link>
-        <nav className="dk-jump" aria-label={text.overviewLinks}>
+      <nav className="dk-jump" aria-label={text.overviewLinks}>
           <h2>{text.overviewLinks}</h2>
           <div className="dk-jump-list">
             {shortcuts.map((item) => (
@@ -207,8 +219,7 @@ export default function OverviewPage() {
               </Link>
             ))}
           </div>
-        </nav>
-      </div>
+      </nav>
     </div>
   );
 }
