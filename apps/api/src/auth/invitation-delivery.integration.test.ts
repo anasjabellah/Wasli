@@ -8,6 +8,7 @@ import { AppModule } from '../../dist/app.module.js';
 // @ts-expect-error compiled service has no declaration file.
 import { InvitationService } from '../../dist/auth/invitation.service.js';
 import { queuedInvitationToken } from './invitation-test-support.js';
+import { provisionCenter } from '../centers/provision-center.js';
 import { createPrismaClient } from '../prisma/prisma-client.js';
 
 function databaseName(value: string | undefined, label: string): void {
@@ -186,23 +187,13 @@ afterAll(async () => {
 });
 
 it('delivers one invitation by SMTP, hides the token, and retires a refused delivery', async () => {
-  const created = await call('/centers/registrations', {
-    method: 'POST',
-    body: {
-      centerName: `Centre ${nonce}`,
-      centerEmail: `centre-${nonce}@example.com`,
-      centerPhone: '+212522000111',
-      city: 'Rabat',
-      firstName: 'Sara',
-      lastName: 'Alami',
-      email: `${nonce}-admin@example.com`,
-      password,
-      confirmPassword: password,
-    },
+  await provisionCenter(owner, {
+    email: `${nonce}-admin@example.com`,
+    centerEmail: `centre-${nonce}@example.com`,
+    password,
+    name: `Centre ${nonce}`,
   });
-  expect(created.status).toBe(201);
-  await owner.center.updateMany({ where: { email: { contains: nonce } }, data: { status: 'ACTIVE' } });
-  const login = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}-admin@example.com`, password } });
+  const login = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}-admin@example.com`, password, turnstileToken: 'test-pass' } });
   expect(login.status).toBe(200);
   const token = String(login.body?.accessToken);
   const before = sink.messages.length;
@@ -298,25 +289,15 @@ it('delivers one invitation by SMTP, hides the token, and retires a refused deli
 });
 
 it('keeps the previous invitation when a reissue cannot be delivered', async () => {
-  const created = await call('/centers/registrations', {
-    method: 'POST',
-    body: {
-      centerName: `Centre ${nonce} reissue`,
-      centerEmail: `centre-${nonce}-reissue@example.com`,
-      centerPhone: '+212522000222',
-      city: 'Rabat',
-      firstName: 'Sara',
-      lastName: 'Alami',
-      email: `${nonce}-reissue-admin@example.com`,
-      password,
-      confirmPassword: password,
-    },
+  await provisionCenter(owner, {
+    email: `${nonce}-reissue-admin@example.com`,
+    centerEmail: `centre-${nonce}-reissue@example.com`,
+    password,
+    name: `Centre ${nonce} reissue`,
   });
-  expect(created.status).toBe(201);
-  await owner.center.updateMany({ where: { email: `centre-${nonce}-reissue@example.com` }, data: { status: 'ACTIVE' } });
   const login = await call('/auth/login', {
     method: 'POST',
-    body: { identifier: `${nonce}-reissue-admin@example.com`, password },
+    body: { identifier: `${nonce}-reissue-admin@example.com`, password, turnstileToken: 'test-pass' },
   });
   expect(login.status).toBe(200);
   const token = String(login.body?.accessToken);
@@ -434,22 +415,12 @@ it('keeps the previous invitation when a reissue cannot be delivered', async () 
 });
 
 it('commits the invitation before SMTP and recovers when finalization fails', async () => {
-  const created = await call('/centers/registrations', {
-    method: 'POST',
-    body: {
-      centerName: `Centre ${nonce} durable`,
-      centerEmail: `centre-${nonce}-durable@example.com`,
-      centerPhone: '+212522000333',
-      city: 'Rabat',
-      firstName: 'Sara',
-      lastName: 'Alami',
-      email: `${nonce}-durable-admin@example.com`,
-      password,
-      confirmPassword: password,
-    },
+  await provisionCenter(owner, {
+    email: `${nonce}-durable-admin@example.com`,
+    centerEmail: `centre-${nonce}-durable@example.com`,
+    password,
+    name: `Centre ${nonce} durable`,
   });
-  expect(created.status).toBe(201);
-  await owner.center.updateMany({ where: { email: `centre-${nonce}-durable@example.com` }, data: { status: 'ACTIVE' } });
   const center = await owner.center.findFirstOrThrow({ where: { email: `centre-${nonce}-durable@example.com` } });
   const admin = await owner.user.findUniqueOrThrow({ where: { email: `${nonce}-durable-admin@example.com` } });
   const rollbackEmail = `${nonce}-rollback@example.com`;
@@ -468,7 +439,7 @@ it('commits the invitation before SMTP and recovers when finalization fails', as
   expect(await owner.user.count({ where: { email: rollbackEmail } })).toBe(0);
   expect(await owner.invitationDelivery.count({ where: { recipientEmail: rollbackEmail } })).toBe(0);
 
-  const login = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}-durable-admin@example.com`, password } });
+  const login = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}-durable-admin@example.com`, password, turnstileToken: 'test-pass' } });
   const token = String(login.body?.accessToken);
   const email = `${nonce}-durable-parent@example.com`;
   const issue = () => call('/directory/parents', {

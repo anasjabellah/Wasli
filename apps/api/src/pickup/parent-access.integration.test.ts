@@ -65,7 +65,7 @@ function pickupOf(result: { body: Record<string, unknown> | null }): {
 }
 
 async function login(identifier: string): Promise<{ accessToken: string; refreshToken: string; roles: string[] }> {
-  const result = await call('/auth/login', { method: 'POST', body: { identifier, password } });
+  const result = await call('/auth/login', { method: 'POST', body: { identifier, password, turnstileToken: 'test-pass' } });
   expect(result.status).toBe(200);
   const user = result.body?.user as { roles: string[] };
   return {
@@ -268,14 +268,15 @@ afterAll(async () => {
 it('authenticates a parent with email or phone and rejects invalid credentials', async () => {
   const wrong = await call('/auth/login', {
     method: 'POST',
-    body: { identifier: `${nonce}-a@example.com`, password: 'wrong-password' },
+    body: { identifier: `${nonce}-a@example.com`, password: 'wrong-password', turnstileToken: 'test-pass' },
   });
   expect(wrong.status).toBe(401);
   expect(wrong.body?.code).toBe('INVALID_CREDENTIALS');
+  expect(wrong.body?.message).toBe('Identifiant ou mot de passe incorrect.');
 
   const disabled = await call('/auth/login', {
     method: 'POST',
-    body: { identifier: `${nonce}-disabled@example.com`, password },
+    body: { identifier: `${nonce}-disabled@example.com`, password, turnstileToken: 'test-pass' },
   });
   expect(disabled.status).toBe(403);
   expect(disabled.body?.code).toBe('ACCOUNT_DISABLED');

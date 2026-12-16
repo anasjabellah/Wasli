@@ -62,7 +62,7 @@ describe('session lifecycle', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    writeSession(await login('admin@example.com', 'secret'));
+    writeSession(await login('admin@example.com', 'secret', 'test-pass'));
     await expect(staffGet('/directory/students')).resolves.toEqual({ items: ['student'] });
     expect(readSession()?.refreshToken).toBe('refresh-1');
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/auth/refresh'))).toBe(false);

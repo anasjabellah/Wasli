@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { AuthGate } from '@/components/auth/auth-gate';
 import { GoogleSignInButton } from '@/components/auth/google-button';
+import { TurnstileField } from '@/components/auth/turnstile-field';
 import { TextField } from '@/components/auth/text-field';
 import { googleSignIn, login, pathForRoles, writeSession, type ApiError } from '@/lib/api';
 import { authFailureKind, loginFieldIssues, type AuthFailure, type FieldIssue } from '@/lib/auth-form';
@@ -32,7 +33,11 @@ const copy = {
     short: '3 caractères minimum.',
     long: 'Texte trop long.',
     passwordIssue: 'Le mot de passe compte de 8 à 128 caractères.',
-    credentials: 'Vérifiez l’identifiant et le mot de passe.',
+    credentials: 'Identifiant ou mot de passe incorrect.',
+    limited: 'Trop de tentatives. Réessayez dans quelques minutes.',
+    unavailable: 'La connexion est momentanément indisponible. Réessayez.',
+    captcha: 'La vérification de sécurité a échoué.',
+    captchaUnavailable: 'La vérification de sécurité n’est pas configurée.',
     disabled: 'Ce compte est désactivé.',
     pending: 'Votre centre est en attente d’approbation.',
     rejected: 'L’inscription du centre a été refusée.',
@@ -66,7 +71,11 @@ const copy = {
     short: '3 أحرف على الأقل.',
     long: 'النص طويل جدًا.',
     passwordIssue: 'كلمة السر من 8 إلى 128 حرفًا.',
-    credentials: 'تحقق من المعرّف وكلمة السر.',
+    credentials: 'المعرّف أو كلمة السر غير صحيحة.',
+    limited: 'محاولات كثيرة. أعد المحاولة بعد قليل.',
+    unavailable: 'تسجيل الدخول غير متاح مؤقتاً. أعد المحاولة.',
+    captcha: 'فشل التحقق الأمني.',
+    captchaUnavailable: 'التحقق الأمني غير مهيأ.',
     disabled: 'هذا الحساب موقوف.',
     pending: 'مركزك بانتظار الموافقة.',
     rejected: 'رُفض تسجيل المركز.',
@@ -102,6 +111,9 @@ function failureText(kind: AuthFailure, text: (typeof copy)[keyof typeof copy], 
                 : kind === 'google-unverified' ? text.googleUnverified
                   : kind === 'google' ? text.googleFailed
                     : kind === 'timeout' ? text.timeout
+              : kind === 'limited' ? text.limited
+                : kind === 'unavailable' ? text.unavailable
+                : kind === 'captcha' ? text.captcha
                       : text.failed;
   return kind === 'rejected' && reason ? `${base} ${reason}` : base;
 }
@@ -117,6 +129,7 @@ export default function LoginPage() {
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
   const pendingRef = useRef(false);
   const issues = loginFieldIssues(identifier, password);
 
@@ -129,16 +142,23 @@ export default function LoginPage() {
     if (pendingRef.current) return;
     setSubmitted(true);
     if (invalid) return;
+    if (!turnstileToken) {
+      setError(text.captchaUnavailable);
+      return;
+    }
     pendingRef.current = true;
     setPending(true);
     setError(null);
     try {
-      const session = await login(identifier.trim(), password);
+      const session = await login(identifier.trim(), password, turnstileToken);
       writeSession(session);
       router.push(pathForRoles(session.user.roles));
     } catch (caught) {
       const failure = caught as ApiError;
-      setError(failureText(authFailureKind(failure), text, failure.rejectionReason));
+      const kind = authFailureKind(failure);
+      setError(failureText(kind, text, failure.rejectionReason));
+      if (kind === 'credentials' || kind === 'captcha') setPassword('');
+      setTurnstileToken('');
       pendingRef.current = false;
       setPending(false);
     }
@@ -202,8 +222,14 @@ export default function LoginPage() {
           <Link href="/forgot-password">{text.forgot}</Link>
           <Link href="/register/parent">{text.parent}</Link>
         </div>
+        {(submitted && issues.identifier && issues.password) ? (
+          <div className="ax-error" role="alert">
+            <p>{text.credentials}</p>
+          </div>
+        ) : null}
+        <TurnstileField action="login" unavailable={text.captchaUnavailable} failed={text.captcha} onToken={setTurnstileToken} />
         {error ? <p className="ax-error" role="alert">{error}</p> : null}
-        <button className="ax-btn" type="submit" disabled={pending || invalid} aria-busy={pending}>{pending ? text.sending : text.submit}</button>
+        <button className="ax-btn" type="submit" disabled={pending || invalid || !turnstileToken} aria-busy={pending}>{pending ? text.sending : text.submit}</button>
         <GoogleSignInButton
           label={text.google}
           unavailable={text.googleUnavailable}

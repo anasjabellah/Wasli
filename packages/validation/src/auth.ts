@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const loginSchema = z.object({
   identifier: z.string().trim().min(3).max(160),
   password: z.string().min(8).max(128),
+  turnstileToken: z.string().trim().min(1).max(2048),
 });
 
 export const refreshSessionSchema = z.object({

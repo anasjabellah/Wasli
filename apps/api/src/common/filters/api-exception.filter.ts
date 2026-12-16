@@ -13,10 +13,13 @@ export class ApiExceptionFilter implements ExceptionFilter {
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
       const body = exception.getResponse();
-      const payload =
-        typeof body === 'string'
-          ? { statusCode: status, message: body }
-          : { statusCode: status, ...(body as Record<string, unknown>) };
+      const payload: Record<string, unknown> = typeof body === 'string'
+        ? { statusCode: status, message: body }
+        : { statusCode: status, ...(body as Record<string, unknown>) };
+      const retryAfter = payload.retryAfterSeconds;
+      if (typeof retryAfter === 'number' && Number.isInteger(retryAfter) && retryAfter > 0 && retryAfter <= 3600) {
+        response.setHeader('Retry-After', String(retryAfter));
+      }
       response.status(status).json({ ...payload, path: request.url });
       return;
     }

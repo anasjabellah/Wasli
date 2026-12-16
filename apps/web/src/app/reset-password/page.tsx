@@ -94,6 +94,7 @@ function ResetForm() {
     } catch (caught) {
       const kind = authFailureKind(caught as ApiError);
       setError(kind === 'reset' ? text.expired : kind === 'timeout' ? text.timeout : text.failed);
+    } finally {
       pendingRef.current = false;
       setPending(false);
     }

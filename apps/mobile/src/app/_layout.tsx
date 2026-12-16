@@ -1,9 +1,12 @@
+import { loadMobileEnv } from '@wasli/config';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { LocaleProvider, useLocale } from '../i18n';
 import { SessionProvider, useSession } from '../session/session';
 import { colors } from '../theme';
+
+loadMobileEnv(process.env);
 
 function AccountLocale() {
   const { user } = useSession();

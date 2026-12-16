@@ -12,7 +12,7 @@ export function ApiStatus({ locale = 'fr' }: { locale?: 'fr' | 'ar' }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`${apiUrl}/api/v1/health`, { signal: controller.signal })
+    fetch(`${apiUrl}/api/v1/health/ready`, { signal: controller.signal })
       .then((response) => {
         setState(response.ok ? 'up' : 'down');
       })

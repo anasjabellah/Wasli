@@ -91,8 +91,8 @@ async function request<T>(
 }
 
 export const parentApi = {
-  login: (identifier: string, password: string) =>
-    request<AuthSession>('/auth/login', { method: 'POST', auth: false, body: { identifier, password } }),
+  login: (identifier: string, password: string, turnstileToken: string) =>
+    request<AuthSession>('/auth/mobile/login', { method: 'POST', auth: false, body: { identifier, password, turnstileToken } }),
   refresh: (refreshToken: string) =>
     request<AuthSession>('/auth/refresh', { method: 'POST', auth: false, body: { refreshToken } }),
   logout: (refreshToken: string) =>

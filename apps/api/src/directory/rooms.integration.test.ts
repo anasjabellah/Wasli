@@ -3,6 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 // @ts-expect-error dist/app.module.js has no declaration file.
 import { AppModule } from '../../dist/app.module.js';
+import { provisionCenter } from '../centers/provision-center.js';
 import { createPrismaClient } from '../prisma/prisma-client.js';
 
 function databaseName(value: string | undefined, label: string): string {
@@ -41,20 +42,6 @@ async function call(path: string, options: { method?: string; token?: string; bo
   return { status: response.status, body: text ? (JSON.parse(text) as Record<string, unknown>) : null };
 }
 
-function registration(suffix: string) {
-  return {
-    centerName: `Centre ${suffix}`,
-    centerEmail: `centre-${nonce}-${suffix}@example.com`,
-    centerPhone: '+212522000111',
-    city: 'Rabat',
-    firstName: 'Sara',
-    lastName: 'Alami',
-    email: `${nonce}-${suffix}@example.com`,
-    password,
-    confirmPassword: password,
-  };
-}
-
 function slot(classId: string, roomId: string, extra: Record<string, unknown> = {}) {
   return {
     classId,
@@ -77,11 +64,10 @@ beforeAll(async () => {
   const address = app.getHttpServer().address();
   if (!address || typeof address === 'string') throw new Error('Test server did not bind a port');
   base = `http://127.0.0.1:${address.port}/api/v1`;
-  expect((await call('/centers/registrations', { method: 'POST', body: registration('one') })).status).toBe(201);
-  expect((await call('/centers/registrations', { method: 'POST', body: registration('two') })).status).toBe(201);
-  await owner.center.updateMany({ where: { email: { contains: nonce } }, data: { status: 'ACTIVE' } });
-  const login = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}-one@example.com`, password } });
-  const other = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}-two@example.com`, password } });
+  await provisionCenter(owner, { email: `${nonce}-one@example.com`, centerEmail: `centre-${nonce}-one@example.com`, password, name: 'Centre one' });
+  await provisionCenter(owner, { email: `${nonce}-two@example.com`, centerEmail: `centre-${nonce}-two@example.com`, password, name: 'Centre two' });
+  const login = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}-one@example.com`, password, turnstileToken: 'test-pass' } });
+  const other = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}-two@example.com`, password, turnstileToken: 'test-pass' } });
   token = String(login.body?.accessToken);
   otherToken = String(other.body?.accessToken);
   classA = String((await call('/directory/classes', { method: 'POST', token, body: { name: 'Maths' } })).body?.id);

@@ -12,7 +12,7 @@ export function contentSecurityPolicy(input: {
   }
   const script = [`'nonce-${input.nonce}'`, "'strict-dynamic'"];
   if (input.development) script.push("'unsafe-eval'");
-  const connect = ["'self'", apiOrigin, 'https://accounts.google.com'].filter((value, index, all) => value.length > 0 && all.indexOf(value) === index);
+  const connect = ["'self'", apiOrigin, 'https://accounts.google.com', 'https://challenges.cloudflare.com'].filter((value, index, all) => value.length > 0 && all.indexOf(value) === index);
   const directives = [
     "default-src 'self'",
     `script-src ${script.join(' ')}`,
@@ -25,7 +25,7 @@ export function contentSecurityPolicy(input: {
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
-    'frame-src https://accounts.google.com',
+    'frame-src https://accounts.google.com https://challenges.cloudflare.com',
   ];
   if (input.https) directives.push('upgrade-insecure-requests');
   return directives.join('; ');

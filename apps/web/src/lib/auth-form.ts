@@ -1,6 +1,7 @@
 import {
   forgotPasswordSchema,
   loginSchema,
+  passwordRejection,
   registerCenterSchema,
   registerParentSchema,
   resetPasswordSchema,
@@ -23,6 +24,10 @@ export type AuthFailure =
   | 'google-unverified'
   | 'google'
   | 'timeout'
+  | 'captcha'
+  | 'limited'
+  | 'unavailable'
+  | 'delivery'
   | 'failed';
 
 const phoneCharacters = /^[\d\s()+-]+$/;
@@ -90,6 +95,8 @@ export type CenterFields = {
   phone: string;
   password: string;
   confirmPassword: string;
+  acceptedTerms: boolean;
+  turnstileToken: string;
 };
 
 export function centerFieldIssues(fields: CenterFields): Partial<Record<keyof CenterFields, FieldIssue>> {
@@ -104,8 +111,9 @@ export function centerFieldIssues(fields: CenterFields): Partial<Record<keyof Ce
     lastName: nameIssue(fields.lastName, 1, 80),
     email: emailIssue(fields.email),
     phone: optionalPhoneIssue(fields.phone),
-    password: secretIssue(fields.password),
+    password: secretIssue(fields.password) ?? (passwordRejection(fields.password, fields.email.trim()) ? 'password' : undefined),
     confirmPassword: confirmIssue(fields.password, fields.confirmPassword),
+    acceptedTerms: fields.acceptedTerms ? undefined : 'required',
   };
 }
 
@@ -124,6 +132,8 @@ export function centerPayload(fields: CenterFields) {
     ...(phone ? { phone } : {}),
     password: fields.password,
     confirmPassword: fields.confirmPassword,
+    acceptTerms: fields.acceptedTerms as true,
+    turnstileToken: fields.turnstileToken,
   };
 }
 
@@ -144,7 +154,7 @@ export function resetFieldIssues(fields: { token: string; password: string; conf
 
 export function loginMatchesSchema(identifier: string, password: string): boolean {
   const clientOk = Object.keys(loginFieldIssues(identifier, password)).length === 0;
-  const parsed = loginSchema.safeParse({ identifier, password }).success;
+  const parsed = loginSchema.safeParse({ identifier, password, turnstileToken: 'widget' }).success;
   if (clientOk) return parsed;
   const id = identifier.trim();
   if (parsed && id.length >= 3 && id.length <= 160 && (id.includes('@') || !phoneCharacters.test(id))) return true;
@@ -191,6 +201,10 @@ export function authFailureKind(caught: unknown): AuthFailure {
   if (code === 'GOOGLE_ACCOUNT_CONFLICT' || code === 'GOOGLE_ALREADY_LINKED') return 'google-conflict';
   if (code === 'GOOGLE_EMAIL_UNVERIFIED') return 'google-unverified';
   if (code === 'GOOGLE_IDENTITY_INVALID' || code === 'GOOGLE_STATE_MISMATCH' || code === 'GOOGLE_NOT_CONFIGURED' || code === 'GOOGLE_EMAIL_MISMATCH') return 'google';
+  if (code === 'CAPTCHA_REQUIRED' || code === 'CAPTCHA_FAILED' || code === 'CAPTCHA_UNAVAILABLE') return 'captcha';
+  if (code === 'LOGIN_LIMITED') return 'limited';
+  if (code === 'RATE_LIMIT_UNAVAILABLE') return 'unavailable';
+  if (code === 'REGISTRATION_UNAVAILABLE') return 'delivery';
   return 'failed';
 }
 
@@ -230,7 +244,7 @@ function optionalPhoneIssue(value: string): FieldIssue | undefined {
 function secretIssue(value: string): FieldIssue | undefined {
   if (value.length === 0) return 'required';
   if (value.length > 128) return 'long';
-  if (!loginSchema.safeParse({ identifier: 'parent@example.com', password: value }).success) return 'password';
+  if (value.length < 8) return 'password';
   return undefined;
 }
 

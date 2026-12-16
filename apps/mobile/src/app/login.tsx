@@ -1,6 +1,8 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
+import { loginMayProceed } from '../captcha/turnstile-challenge';
+import { MobileTurnstile } from '../captcha/mobile-turnstile';
 import { useCopy, useDirection, useLocale } from '../i18n';
 import { ApiError } from '../lib/api';
 import { useSession } from '../session/session';
@@ -16,7 +18,8 @@ export default function LoginScreen() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [challengeKey, setChallengeKey] = useState(0);
   const [error, setError] = useState<unknown>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
 
@@ -37,15 +40,28 @@ export default function LoginScreen() {
       return;
     }
     setFieldError(null);
-    setError(null);
-    setSubmitting(true);
-    try {
-      await login(nextIdentifier, password);
-    } catch (caught) {
-      setError(caught);
-    } finally {
-      setSubmitting(false);
+    const configured = Boolean(process.env.EXPO_PUBLIC_TURNSTILE_SITE_KEY && process.env.EXPO_PUBLIC_TURNSTILE_BASE_URL);
+    if (!configured) {
+      setError(new ApiError({ code: 'CAPTCHA_UNAVAILABLE', message: 'CAPTCHA_UNAVAILABLE' }));
+      return;
     }
+    if (!loginMayProceed(turnstileToken)) {
+      setError(new ApiError({ code: 'CAPTCHA_REQUIRED', message: 'CAPTCHA_REQUIRED' }));
+      return;
+    }
+    try {
+      await login(nextIdentifier, password, turnstileToken);
+    } catch (caught) {
+      setTurnstileToken('');
+      setChallengeKey((current) => current + 1);
+      setError(caught);
+    }
+  }
+
+  function retry(): void {
+    setTurnstileToken('');
+    setChallengeKey((current) => current + 1);
+    setError(null);
   }
 
   return (
@@ -62,17 +78,23 @@ export default function LoginScreen() {
         <Field
           accessibilityLabel={copy.identifier}
           autoCapitalize="none"
+          autoComplete="username"
           autoCorrect={false}
           keyboardType="email-address"
+          textContentType="username"
           value={identifier}
           onChangeText={setIdentifier}
+          style={{ writingDirection: 'ltr', textAlign: 'left' }}
         />
         <Text style={[text, { color: colors.muted }]}>{copy.password}</Text>
         <Field
           accessibilityLabel={copy.password}
+          autoComplete="current-password"
           secureTextEntry={!showPassword}
+          textContentType="password"
           value={password}
           onChangeText={setPassword}
+          style={{ writingDirection: 'ltr', textAlign: 'left' }}
         />
         <Button
           label={showPassword ? copy.hidePassword : copy.showPassword}
@@ -80,10 +102,15 @@ export default function LoginScreen() {
           tone="quiet"
         />
         {fieldError ? <Text style={{ color: colors.clay, fontSize: 16 }}>{fieldError}</Text> : null}
-        <Button label={submitting ? copy.signingIn : copy.signIn} onPress={() => void submit()} disabled={submitting} />
+        <MobileTurnstile
+          resetKey={challengeKey}
+          unavailable={copy.errors.CAPTCHA_UNAVAILABLE}
+          onToken={setTurnstileToken}
+        />
+        <Button label={copy.signIn} onPress={() => void submit()} />
         <Button label={copy.forgot} onPress={() => router.push('/forgot')} tone="quiet" />
       </Card>
-      {error ? <Failure error={error instanceof ApiError ? error : error} onRetry={() => void submit()} /> : null}
+      {error ? <Failure error={error instanceof ApiError ? error : error} onRetry={retry} /> : null}
     </Page>
   );
 }

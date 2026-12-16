@@ -64,6 +64,7 @@ export default function ForgotPasswordPage() {
       setDone(true);
     } catch (caught) {
       setError(authFailureKind(caught as ApiError) === 'timeout' ? text.timeout : text.failed);
+    } finally {
       pendingRef.current = false;
       setPending(false);
     }

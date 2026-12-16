@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomBytes } from 'node:crypto';
 import type { AcceptInvitationPayload } from '@wasli/validation';
@@ -164,6 +164,38 @@ export class InvitationService {
     return { id: created.id, email: created.email, status: 'invited' as const, linkedExisting: false, ...delivery };
   }
 
+  async revoke(tx: Prisma.TransactionClient, input: { centerId: string; actorUserId: string; invitationId: string }) {
+    const row = await tx.centerInvitation.findFirst({
+      where: { id: input.invitationId, centerId: input.centerId, usedAt: null, revokedAt: null },
+    });
+    if (!row) {
+      throw new NotFoundException({ code: 'INVALID_INVITATION', message: 'Cette invitation n’est pas valide.' });
+    }
+    const now = new Date();
+    const claimed = await tx.centerInvitation.updateMany({
+      where: { id: row.id, usedAt: null, revokedAt: null },
+      data: { revokedAt: now },
+    });
+    if (claimed.count !== 1) {
+      throw new NotFoundException({ code: 'INVALID_INVITATION', message: 'Cette invitation n’est pas valide.' });
+    }
+    await tx.centerMembership.updateMany({
+      where: { userId: row.userId, centerId: input.centerId, role: row.role, status: 'INVITED', deletedAt: null },
+      data: { status: 'INACTIVE' },
+    });
+    await tx.auditLog.create({
+      data: {
+        centerId: input.centerId,
+        actorUserId: input.actorUserId,
+        action: 'invitation.revoked',
+        entityType: 'center_invitation',
+        entityId: row.id,
+        metadata: { role: row.role },
+      },
+    });
+    return { status: 'revoked' as const };
+  }
+
   async preview(token: string): Promise<{ centerName: string; role: InviteRole }> {
     const row = await this.prisma.withPlatformAccess((tx) => this.openInvitation(tx, token));
     return { centerName: row.center.name, role: row.role };
@@ -174,6 +206,14 @@ export class InvitationService {
     const accepted = await this.prisma.withPlatformAccess(async (tx) => {
       const row = await this.openInvitation(tx, input.token);
       this.assertCenterOpen(row.center.status);
+      const now = new Date();
+      const claimed = await tx.centerInvitation.updateMany({
+        where: { id: row.id, usedAt: null, revokedAt: null, expiresAt: { gt: now } },
+        data: { usedAt: now },
+      });
+      if (claimed.count !== 1) {
+        throw new BadRequestException({ code: 'INVALID_INVITATION', message: 'Cette invitation n’est pas valide.' });
+      }
       await tx.user.update({ where: { id: row.userId }, data: { passwordHash, status: 'ACTIVE' } });
       const memberships = await tx.centerMembership.updateMany({
         where: { userId: row.userId, centerId: row.centerId, role: row.role, deletedAt: null },
@@ -182,8 +222,6 @@ export class InvitationService {
       if (memberships.count !== 1) {
         throw new BadRequestException({ code: 'INVALID_INVITATION', message: 'Cette invitation n’est pas valide.' });
       }
-      const now = new Date();
-      await tx.centerInvitation.update({ where: { id: row.id }, data: { usedAt: now } });
       await tx.centerInvitation.updateMany({
         where: { userId: row.userId, centerId: row.centerId, role: row.role, usedAt: null, revokedAt: null, id: { not: row.id } },
         data: { revokedAt: now },

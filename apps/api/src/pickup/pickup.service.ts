@@ -174,7 +174,7 @@ export class PickupService {
               action: 'pickup.created',
               entityType: 'pickup_request',
               entityId: moved.id,
-              metadata: { status: target },
+              metadata: { status: target, studentId, classSessionId: session.id, outcome: target },
             },
           });
           return moved;
@@ -339,7 +339,13 @@ export class PickupService {
         action: `pickup.${to.toLowerCase()}`,
         entityType: 'pickup_request',
         entityId: request.id,
-        metadata: { from: request.status, to },
+        metadata: {
+          from: request.status,
+          to,
+          studentId: request.studentId,
+          classSessionId: request.classSessionId,
+          outcome: to,
+        },
       },
     });
     return updated;
@@ -559,6 +565,20 @@ export class PickupService {
           include: { ...requestInclude, requestedBy: true },
         });
         await this.recordEvent(tx, saved, fresh.status, fresh.status, 'DELAYED', auth.userId, reason);
+        await tx.auditLog.create({
+          data: {
+            centerId: saved.centerId,
+            actorUserId: auth.userId,
+            action: 'pickup.delayed',
+            entityType: 'pickup_request',
+            entityId: saved.id,
+            metadata: {
+              studentId: saved.studentId,
+              classSessionId: saved.classSessionId,
+              outcome: 'DELAYED',
+            },
+          },
+        });
         await this.notify(tx, saved, auth, fresh.status);
         return saved;
       },

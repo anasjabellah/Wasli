@@ -16,4 +16,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /app /app
 EXPOSE 3001
+# db:deploy checks the database name before connecting.
+# With NODE_ENV=production, a missing DATABASE_URL is rejected instead of falling back to the local wasli database.
+# Staging must also set APP_ENV=staging and a database name that contains the staging segment.
 CMD ["sh", "-c", "npm run db:deploy && node apps/api/dist/main.js"]

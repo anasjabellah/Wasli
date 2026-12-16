@@ -11,6 +11,8 @@ const valid = {
   email: 'sara@example.com',
   password: 'Correct-horse-1',
   confirmPassword: 'Correct-horse-1',
+  acceptTerms: true,
+  turnstileToken: 'widget-token',
 };
 
 describe('center registration validation', () => {
@@ -21,6 +23,8 @@ describe('center registration validation', () => {
   it('rejects a missing center name and a mismatched password', () => {
     expect(registerCenterSchema.safeParse({ ...valid, centerName: ' ' }).success).toBe(false);
     expect(registerCenterSchema.safeParse({ ...valid, confirmPassword: 'other-password' }).success).toBe(false);
+    expect(registerCenterSchema.safeParse({ ...valid, password: 'password1', confirmPassword: 'password1' }).success).toBe(false);
+    expect(registerCenterSchema.safeParse({ ...valid, acceptTerms: false }).success).toBe(false);
   });
 
   it('requires a rejection reason', () => {

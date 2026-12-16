@@ -1,13 +1,11 @@
 import argon2 from 'argon2';
 import dotenv from 'dotenv';
 import { createPrismaClient } from '../prisma/prisma-client.js';
+import { assertDevSeedEnvironment, openDevSeedDatabase } from './dev-seed-guard.js';
 
+const shell = { APP_ENV: process.env.APP_ENV, NODE_ENV: process.env.NODE_ENV };
 dotenv.config({ override: true });
-
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) {
-  throw new Error('DATABASE_URL is required');
-}
+assertDevSeedEnvironment(shell);
 
 const parentEmail = 'parent.dev@wasli.local';
 const parentPassword = 'Wasli-Parent-1';
@@ -21,7 +19,7 @@ const platformEmail = 'platform.dev@wasli.local';
 const platformPassword = 'Wasli-Platform-1';
 const slug = 'wasli-dev-center';
 
-const owner = createPrismaClient(databaseUrl);
+const owner = openDevSeedDatabase(process.env, createPrismaClient);
 
 const parentHash = await argon2.hash(parentPassword, { type: argon2.argon2id });
 const teacherHash = await argon2.hash(teacherPassword, { type: argon2.argon2id });

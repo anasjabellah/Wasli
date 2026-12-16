@@ -183,7 +183,7 @@ function FrameBody({ user, children }: { user: AccountProfile | null; children: 
           </div>
         </header> : <header className="dk-top" aria-hidden="true"><Skeleton className="dk-skel-heading" /></header>}
         <section className="dk-content">
-          {user && !staff ? (
+          {!user ? <p className="dk-loading" aria-busy="true">{text.loading}</p> : !staff ? (
             <article className="dk-card">
               <h2>{text.parentOnlyTitle}</h2>
               <p className="dk-note">{text.parentOnly}</p>

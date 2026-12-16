@@ -12,8 +12,8 @@ describe('document content security policy', () => {
       https: true,
     });
     expect(policy).toContain(`'nonce-${nonce}'`);
-    expect(policy).toContain("connect-src 'self' https://api.wasli.example https://accounts.google.com");
-    expect(policy).toContain('frame-src https://accounts.google.com');
+    expect(policy).toContain("connect-src 'self' https://api.wasli.example https://accounts.google.com https://challenges.cloudflare.com");
+    expect(policy).toContain('frame-src https://accounts.google.com https://challenges.cloudflare.com');
     expect(policy).toContain("style-src 'self' 'nonce-noncevalue123' https://accounts.google.com");
     expect(policy).toContain("style-src-attr 'unsafe-inline'");
     expect(policy).toContain('upgrade-insecure-requests');

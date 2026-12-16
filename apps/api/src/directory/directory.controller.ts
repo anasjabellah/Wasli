@@ -180,6 +180,11 @@ export class DirectoryController {
     return this.directory.createReception(auth, body);
   }
 
+  @Post('invitations/:id/revoke')
+  revokeInvitation(@CurrentAuth() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.directory.revokeInvitation(auth, id);
+  }
+
   @Post('sessions/generate')
   generateSessions(@CurrentAuth() auth: AuthContext) {
     return this.directory.generateSessions(auth);

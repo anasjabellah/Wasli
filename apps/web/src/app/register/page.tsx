@@ -2,8 +2,10 @@
 
 import Link from 'next/link';
 import { useId, useRef, useState } from 'react';
-import { registerCenter, type ApiError } from '@/lib/api';
+import { TurnstileField } from '@/components/auth/turnstile-field';
+import { registerCenter, resendCenterRegistration, type ApiError } from '@/lib/api';
 import { authFailureKind, centerFieldIssues, centerPayload, compact, type CenterFields, type FieldIssue } from '@/lib/auth-form';
+import { passwordStrength } from '@wasli/validation';
 import '../auth.css';
 
 const copy = {
@@ -43,20 +45,33 @@ const copy = {
     back: 'Retour',
     submit: 'Créer mon centre',
     sending: 'Création…',
-    note: 'Le centre reste en attente d’approbation. Google ne l’active pas. La connexion sera possible après validation par la plateforme.',
+    note: 'Le centre n’entre en approbation qu’après confirmation de l’e-mail. Cette confirmation n’est pas envoyée tant que le courrier n’est pas configuré.',
     parent: 'Les parents rejoignent par invitation',
-    pendingTitle: 'Demande envoyée',
-    pendingBody: 'Votre centre est en attente d’approbation. Vous pourrez vous connecter lorsque la plateforme l’aura activé.',
+    pendingTitle: 'Vérifiez votre e-mail',
+    pendingBody: 'Si cette demande peut être ouverte, un message de confirmation a été préparé. Le centre entre en approbation seulement après l’ouverture de ce lien.',
+    resend: 'Renvoyer le message',
+    resending: 'Envoi…',
+    resent: 'Si un message peut être envoyé, il a été préparé.',
     requiredField: 'Ce champ est obligatoire.',
     emailInvalid: 'Adresse e-mail invalide.',
     phoneShort: 'Indiquez au moins 8 caractères.',
     tooLong: 'Texte trop long.',
-    policy: '8 à 128 caractères.',
-    passwordShort: 'Le mot de passe compte de 8 à 128 caractères.',
+    policy: '8 à 128 caractères, avec des lettres et un chiffre.',
+    strengthWeak: 'Faible',
+    strengthMedium: 'Correct',
+    strengthStrong: 'Solide',
+    terms: 'J’accepte les conditions d’utilisation et la politique de confidentialité.',
+    termsLink: 'Conditions',
+    privacyLink: 'Confidentialité',
+    summary: 'Corrigez les points suivants.',
+    captchaUnavailable: 'La vérification de sécurité n’est pas configurée.',
+    captchaFailed: 'Vérification de sécurité',
+    passwordShort: 'Choisissez un mot de passe avec des lettres et un chiffre, différent des mots de passe courants.',
     short: 'Texte trop court.',
-    duplicate: 'Cet e-mail est déjà utilisé.',
+    duplicate: 'Cette demande n’a pas pu être confirmée.',
     mismatch: 'Les mots de passe ne correspondent pas.',
     failed: 'Création impossible.',
+    delivery: 'L’inscription ne peut pas être confirmée pour le moment.',
   },
   ar: {
     dir: 'rtl' as const,
@@ -94,20 +109,33 @@ const copy = {
     back: 'رجوع',
     submit: 'أنشئ مركزي',
     sending: 'جارٍ الإنشاء…',
-    note: 'يبقى المركز في انتظار الموافقة. Google لا يفعّله. يصبح الدخول ممكناً بعد تفعيل المنصة.',
+    note: 'لا يدخل المركز مسار الموافقة إلا بعد تأكيد البريد. لا يُرسل التأكيد قبل إعداد البريد.',
     parent: 'ينضم الأولياء بدعوة',
-    pendingTitle: 'تم إرسال الطلب',
-    pendingBody: 'مركزك في انتظار الموافقة. يمكنك الدخول بعد أن تفعّله المنصة.',
+    pendingTitle: 'أكّد بريدك',
+    pendingBody: 'إذا أمكن فتح هذا الطلب، جُهّزت رسالة تأكيد. يدخل المركز الموافقة فقط بعد فتح الرابط.',
+    resend: 'إعادة إرسال الرسالة',
+    resending: 'جارٍ الإرسال…',
+    resent: 'إذا أمكن إرسال رسالة، فقد جُهّزت.',
     requiredField: 'هذا الحقل إلزامي.',
     emailInvalid: 'البريد غير صالح.',
     phoneShort: '8 أحرف على الأقل.',
     tooLong: 'النص طويل جدًا.',
-    policy: 'من 8 إلى 128 حرفًا.',
-    passwordShort: 'كلمة السر من 8 إلى 128 حرفًا.',
+    policy: 'من 8 إلى 128 حرفًا، مع حروف ورقم.',
+    strengthWeak: 'ضعيفة',
+    strengthMedium: 'مقبولة',
+    strengthStrong: 'قوية',
+    terms: 'أقبل شروط الاستخدام وسياسة الخصوصية.',
+    termsLink: 'الشروط',
+    privacyLink: 'الخصوصية',
+    summary: 'صحّح النقاط التالية.',
+    captchaUnavailable: 'التحقق الأمني غير مهيأ.',
+    captchaFailed: 'التحقق الأمني',
+    passwordShort: 'اختر كلمة سر فيها حروف ورقم، ومختلفة عن كلمات السر الشائعة.',
     short: 'النص قصير جدًا.',
-    duplicate: 'هذا البريد مستخدم بالفعل.',
+    duplicate: 'تعذر تأكيد هذا الطلب.',
     mismatch: 'كلمتا السر غير متطابقتين.',
     failed: 'تعذر الإنشاء.',
+    delivery: 'لا يمكن تأكيد التسجيل الآن.',
   },
 };
 
@@ -138,6 +166,8 @@ const empty: Fields = {
   phone: '',
   password: '',
   confirmPassword: '',
+  acceptedTerms: false,
+  turnstileToken: '',
 };
 
 function Field({
@@ -197,7 +227,7 @@ export default function RegisterPage() {
   const [registered, setRegistered] = useState(false);
   const pendingRef = useRef(false);
 
-  function set(key: keyof Fields, value: string): void {
+  function set(key: 'centerName' | 'centerEmail' | 'centerPhone' | 'city' | 'addressLine' | 'firstName' | 'lastName' | 'email' | 'phone' | 'password' | 'confirmPassword', value: string): void {
     const nextFields = { ...fields, [key]: value };
     const nextIssues = centerFieldIssues(nextFields);
     setFields(nextFields);
@@ -221,7 +251,7 @@ export default function RegisterPage() {
   }
 
   const centerKeys: Array<keyof Fields> = ['centerName', 'centerEmail', 'centerPhone', 'city', 'addressLine'];
-  const adminKeys: Array<keyof Fields> = ['firstName', 'lastName', 'email', 'phone', 'password', 'confirmPassword'];
+  const adminKeys: Array<keyof Fields> = ['firstName', 'lastName', 'email', 'phone', 'password', 'confirmPassword', 'acceptedTerms'];
 
   function blur(key: keyof Fields, value: string): void {
     const reason = centerFieldIssues({ ...fields, [key]: value })[key];
@@ -251,16 +281,26 @@ export default function RegisterPage() {
     }
     const admin = problemsFor(adminKeys);
     setIssues(admin);
-    if (Object.keys(admin).length > 0) return;
+    if (Object.keys(admin).length > 0) {
+      setFields((current) => ({ ...current, password: '', confirmPassword: '', turnstileToken: '' }));
+      return;
+    }
+    if (!fields.turnstileToken) {
+      setError(text.captchaUnavailable);
+      return;
+    }
     pendingRef.current = true;
     setPending(true);
     setError(null);
     try {
       await registerCenter(centerPayload(fields));
+      setFields((current) => ({ ...current, password: '', confirmPassword: '', turnstileToken: '' }));
       setRegistered(true);
     } catch (caught) {
       const kind = authFailureKind(caught as ApiError);
-      setError(kind === 'email-in-use' ? text.duplicate : text.failed);
+      setError(kind === 'delivery' ? text.delivery : kind === 'captcha' ? text.captchaUnavailable : text.failed);
+      setFields((current) => ({ ...current, password: '', confirmPassword: '', turnstileToken: '' }));
+    } finally {
       pendingRef.current = false;
       setPending(false);
     }
@@ -304,7 +344,18 @@ export default function RegisterPage() {
             </div>
             <h2>{text.pendingTitle}</h2>
             <p className="ax-onboard-lede">{text.pendingBody}</p>
+            <TurnstileField action="register" unavailable={text.captchaUnavailable} failed={text.captchaFailed} onToken={(token) => setFields((current) => ({ ...current, turnstileToken: token }))} />
             <div className="ax-actions">
+              <button className="ax-back" type="button" disabled={pending || !fields.turnstileToken} onClick={() => {
+                if (pendingRef.current || !fields.turnstileToken) return;
+                pendingRef.current = true;
+                setPending(true);
+                setError(null);
+                void resendCenterRegistration(fields.email.trim(), fields.turnstileToken)
+                  .then(() => setError(text.resent))
+                  .catch((caught: unknown) => setError(authFailureKind(caught as ApiError) === 'delivery' ? text.delivery : text.failed))
+                  .finally(() => { pendingRef.current = false; setPending(false); });
+              }}>{pending ? text.resending : text.resend}</button>
               <Link className="ax-btn" href="/login">{text.login}</Link>
             </div>
           </div>
@@ -355,10 +406,23 @@ export default function RegisterPage() {
               <Field label={text.email} type="email" dir="ltr" value={fields.email} message={issueText(issues.email, text)} autoComplete="username" onBlur={(value) => blur('email', value)} onChange={(value) => set('email', value)} />
               <Field label={text.adminPhone} dir="ltr" value={fields.phone} message={issueText(issues.phone, text)} onBlur={(value) => blur('phone', value)} onChange={(value) => set('phone', value)} />
               <Field label={text.password} type="password" dir="ltr" hint={text.policy} value={fields.password} message={issueText(issues.password, text)} autoComplete="new-password" reveal={{ shown: showPassword, show: text.show, hide: text.hide, onToggle: () => setShowPassword((value) => !value) }} onBlur={(value) => blur('password', value)} onChange={(value) => set('password', value)} />
+              <p className="ax-note" aria-live="polite">{fields.password ? (passwordStrength(fields.password, fields.email) === 'strong' ? text.strengthStrong : passwordStrength(fields.password, fields.email) === 'medium' ? text.strengthMedium : text.strengthWeak) : text.policy}</p>
               <Field label={text.confirm} type="password" dir="ltr" value={fields.confirmPassword} message={issueText(issues.confirmPassword, text)} autoComplete="new-password" reveal={{ shown: showConfirm, show: text.show, hide: text.hide, onToggle: () => setShowConfirm((value) => !value) }} onBlur={(value) => blur('confirmPassword', value)} onChange={(value) => set('confirmPassword', value)} />
+              <label className="ax-span ax-check">
+                <input type="checkbox" checked={fields.acceptedTerms} onChange={(event) => setFields((current) => ({ ...current, acceptedTerms: event.target.checked }))} />
+                <span>{text.terms} <Link href="/terms">{text.termsLink}</Link> · <Link href="/privacy">{text.privacyLink}</Link></span>
+              </label>
+              {issues.acceptedTerms ? <p className="ax-error" role="alert">{text.requiredField}</p> : null}
+              <TurnstileField action="register" unavailable={text.captchaUnavailable} failed={text.captchaFailed} onToken={(token) => setFields((current) => ({ ...current, turnstileToken: token }))} />
             </div>
           )}
           </div>
+          {Object.keys(issues).length > 1 ? (
+            <div className="ax-error" role="alert">
+              <p>{text.summary}</p>
+              <ul>{Object.entries(issues).map(([key, issue]) => <li key={key}>{issueText(issue, text)}</li>)}</ul>
+            </div>
+          ) : null}
           {error ? <p className="ax-error" role="alert">{error}</p> : null}
           <div className="ax-actions">
             <button className="ax-btn" type="submit" disabled={pending} aria-busy={pending}>{pending ? text.sending : step === 1 ? text.continue : text.submit}</button>

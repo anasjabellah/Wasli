@@ -49,9 +49,9 @@ export function Card({ children }: { children: ReactNode }) {
   return <View style={styles.card}>{children}</View>;
 }
 
-export function Field(props: TextInputProps) {
+export function Field({ style, ...props }: TextInputProps) {
   const { text } = useDirection();
-  return <TextInput placeholderTextColor={colors.muted} style={[styles.input, text]} {...props} />;
+  return <TextInput placeholderTextColor={colors.muted} style={[styles.input, text, style]} {...props} />;
 }
 
 export function Button({

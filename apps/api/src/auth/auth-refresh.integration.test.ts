@@ -81,7 +81,7 @@ beforeAll(async () => {
   if (!address || typeof address === 'string') throw new Error('Test server did not bind a port');
   base = `http://127.0.0.1:${address.port}/api/v1`;
 
-  const login = await call('/auth/login', { identifier: `${nonce}@example.com`, password });
+  const login = await call('/auth/login', { identifier: `${nonce}@example.com`, password, turnstileToken: 'test-pass' });
   expect(login.status).toBe(200);
   originalRefresh = String(login.body?.refreshToken);
   expect(originalRefresh.length).toBeGreaterThanOrEqual(20);

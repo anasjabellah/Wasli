@@ -34,8 +34,10 @@ const center: CenterFields = {
   lastName: 'Alaoui',
   email: 'admin@example.com',
   phone: '',
-  password: 'correct-horse',
-  confirmPassword: 'correct-horse',
+  password: 'Correct-horse-1',
+  confirmPassword: 'Correct-horse-1',
+  acceptedTerms: true,
+  turnstileToken: 'widget-token',
 };
 
 describe('authentication form rules', () => {

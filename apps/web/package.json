@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",
+    "@wasli/config": "*",
     "@wasli/shared": "*",
     "@wasli/validation": "*",
     "gsap": "^3.15.1",

@@ -39,6 +39,21 @@ export class DirectoryService {
     private readonly sessions: SessionLifecycleService,
   ) {}
 
+  async revokeInvitation(auth: AuthContext, invitationId: string) {
+    const centerId = this.adminCenter(auth);
+    return this.prisma.withPlatformAccess(async (tx) => {
+      const membership = await tx.centerMembership.findFirst({
+        where: { userId: auth.userId, centerId, role: 'CENTER_ADMIN', status: 'ACTIVE', deletedAt: null },
+        include: { center: true },
+      });
+      const center = membership?.center;
+      if (!membership || !center || center.deletedAt || center.status !== 'ACTIVE') {
+        throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Action non autorisée.' });
+      }
+      return this.invitations.revoke(tx, { centerId, actorUserId: auth.userId, invitationId });
+    });
+  }
+
   async summary(auth: AuthContext) {
     const centerId = this.adminCenter(auth);
     return this.prisma.withTenant(centerId, async (tx) => {

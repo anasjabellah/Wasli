@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 // @ts-expect-error dist/app.module.js has no declaration file.
 import { AppModule } from '../../dist/app.module.js';
 import { queuedInvitationToken } from '../auth/invitation-test-support.js';
+import { provisionCenter } from '../centers/provision-center.js';
 import { createPrismaClient } from '../prisma/prisma-client.js';
 
 const ownerUrl = process.env.DATABASE_URL;
@@ -41,20 +42,6 @@ function recordAt(value: unknown, index: number): Record<string, unknown> | unde
   if (!Array.isArray(value)) return undefined;
   const item = value[index];
   return item && typeof item === 'object' ? item as Record<string, unknown> : undefined;
-}
-
-function registration(suffix: string) {
-  return {
-    centerName: `Centre ${suffix}`,
-    centerEmail: `centre-${nonce}-${suffix}@example.com`,
-    centerPhone: '+212522000111',
-    city: 'Rabat',
-    firstName: 'Sara',
-    lastName: 'Alami',
-    email: `${nonce}-${suffix}@example.com`,
-    password,
-    confirmPassword: password,
-  };
 }
 
 beforeAll(async () => {
@@ -108,13 +95,10 @@ afterAll(async () => {
 });
 
 it('manages the center directory and rejects other centers and teachers', async () => {
-  const created = await call('/centers/registrations', { method: 'POST', body: registration('one') });
-  const other = await call('/centers/registrations', { method: 'POST', body: registration('two') });
-  expect(created.status).toBe(201);
-  expect(other.status).toBe(201);
-  await owner.center.updateMany({ where: { email: { contains: nonce } }, data: { status: 'ACTIVE' } });
-  const login = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}-one@example.com`, password } });
-  const otherLogin = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}-two@example.com`, password } });
+  await provisionCenter(owner, { email: `${nonce}-one@example.com`, centerEmail: `centre-${nonce}-one@example.com`, password, name: 'Centre one' });
+  await provisionCenter(owner, { email: `${nonce}-two@example.com`, centerEmail: `centre-${nonce}-two@example.com`, password, name: 'Centre two' });
+  const login = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}-one@example.com`, password, turnstileToken: 'test-pass' } });
+  const otherLogin = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}-two@example.com`, password, turnstileToken: 'test-pass' } });
   expect(login.status).toBe(200);
   const token = String(login.body?.accessToken);
   const otherToken = String(otherLogin.body?.accessToken);
@@ -406,7 +390,7 @@ it('manages the center directory and rejects other centers and teachers', async 
   });
   expect(moved.status).toBe(200);
 
-  const teacherLogin = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}-teacher@example.com`, password } });
+  const teacherLogin = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}-teacher@example.com`, password, turnstileToken: 'test-pass' } });
   expect(teacherLogin.status).toBe(200);
   const denied = await call('/directory/students', {
     method: 'POST',
@@ -434,4 +418,75 @@ it('manages the center directory and rejects other centers and teachers', async 
   const stillThere = await owner.student.findUnique({ where: { id: studentId } });
   expect(stillThere?.deletedAt).toBeTruthy();
   expect(await owner.pickupRequest.count({ where: { studentId } })).toBe(0);
+});
+
+it('binds, revokes and single-uses an invitation inside its center', async () => {
+  const admin = await provisionCenter(owner, {
+    email: `${nonce}-revoke-admin@example.com`,
+    centerEmail: `centre-${nonce}-revoke@example.com`,
+    password,
+    name: 'Centre revoke',
+  });
+  await provisionCenter(owner, {
+    email: `${nonce}-revoke-other@example.com`,
+    centerEmail: `centre-${nonce}-revoke-other@example.com`,
+    password,
+    name: 'Centre revoke other',
+  });
+  const adminLogin = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}-revoke-admin@example.com`, password, turnstileToken: 'test-pass' } });
+  const otherLogin = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}-revoke-other@example.com`, password, turnstileToken: 'test-pass' } });
+  const token = String(adminLogin.body?.accessToken);
+  const otherToken = String(otherLogin.body?.accessToken);
+  const email = `${nonce}-revoke-parent@example.com`;
+  expect((await call('/directory/parents', {
+    method: 'POST',
+    token,
+    body: { firstName: 'Nadia', lastName: 'Bennani', email, password },
+  })).status).toBe(201);
+  const invitation = await owner.centerInvitation.findFirstOrThrow({
+    where: { centerId: admin.centerId, usedAt: null, revokedAt: null },
+  });
+  const setup = await queuedInvitationToken(owner, email);
+  expect((await call(`/directory/invitations/${invitation.id}/revoke`, { method: 'POST', token: otherToken })).status).toBe(404);
+
+  const teacherEmail = `${nonce}-revoke-teacher@example.com`;
+  expect((await call('/directory/teachers', {
+    method: 'POST',
+    token,
+    body: { firstName: 'Karim', lastName: 'Idrissi', email: teacherEmail, password },
+  })).status).toBe(201);
+  expect((await call('/auth/invitations/accept', {
+    method: 'POST',
+    body: { token: await queuedInvitationToken(owner, teacherEmail), password, confirmPassword: password },
+  })).status).toBe(200);
+  const teacherLogin = await call('/auth/login', { method: 'POST', body: { identifier: teacherEmail, password, turnstileToken: 'test-pass' } });
+  expect((await call(`/directory/invitations/${invitation.id}/revoke`, {
+    method: 'POST',
+    token: String(teacherLogin.body?.accessToken),
+  })).status).toBe(403);
+
+  const revoked = await call(`/directory/invitations/${invitation.id}/revoke`, { method: 'POST', token });
+  expect(revoked.status).toBe(201);
+  expect(revoked.body).toEqual({ status: 'revoked' });
+  expect((await call('/auth/invitations/preview', { method: 'POST', body: { token: setup } })).body?.code).toBe('INVALID_INVITATION');
+  expect((await call('/auth/invitations/accept', {
+    method: 'POST',
+    body: { token: setup, password, confirmPassword: password },
+  })).body?.code).toBe('INVALID_INVITATION');
+  expect((await owner.centerMembership.findFirst({ where: { userId: invitation.userId, centerId: admin.centerId, role: 'PARENT' } }))?.status).toBe('INACTIVE');
+
+  const raceEmail = `${nonce}-race-parent@example.com`;
+  expect((await call('/directory/parents', {
+    method: 'POST',
+    token,
+    body: { firstName: 'Omar', lastName: 'Bennani', email: raceEmail, password },
+  })).status).toBe(201);
+  const raceToken = await queuedInvitationToken(owner, raceEmail);
+  const [first, second] = await Promise.all([
+    call('/auth/invitations/accept', { method: 'POST', body: { token: raceToken, password, confirmPassword: password } }),
+    call('/auth/invitations/accept', { method: 'POST', body: { token: raceToken, password, confirmPassword: password } }),
+  ]);
+  expect([first.status, second.status].sort()).toEqual([200, 400]);
+  const raceUser = await owner.user.findUniqueOrThrow({ where: { email: raceEmail } });
+  expect(await owner.centerMembership.count({ where: { userId: raceUser.id, centerId: admin.centerId, role: 'PARENT', status: 'ACTIVE' } })).toBe(1);
 });

@@ -169,7 +169,7 @@ beforeAll(async () => {
   const address = app.getHttpServer().address();
   if (!address || typeof address === 'string') throw new Error('Test server did not bind a port');
   base = `http://127.0.0.1:${address.port}/api/v1`;
-  const login = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}@example.com`, password } });
+  const login = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}@example.com`, password, turnstileToken: 'test-pass' } });
   expect(login.status).toBe(200);
   token = String(login.body?.accessToken);
 }, 60_000);

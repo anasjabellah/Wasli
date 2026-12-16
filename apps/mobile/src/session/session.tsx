@@ -11,7 +11,7 @@ type SessionStatus = 'loading' | 'anonymous' | 'ready';
 type SessionContextValue = {
   status: SessionStatus;
   user: AccountProfile | null;
-  login: (identifier: string, password: string) => Promise<void>;
+  login: (identifier: string, password: string, turnstileToken: string) => Promise<void>;
   logout: () => Promise<void>;
 };
 
@@ -106,8 +106,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     () => ({
       status,
       user,
-      login: async (identifier, password) => {
-        const session = await parentApi.login(identifier, password);
+      login: async (identifier, password, turnstileToken) => {
+        if (turnstileToken.trim().length < 10) {
+          throw new ApiError({ code: 'CAPTCHA_REQUIRED', message: 'CAPTCHA_REQUIRED' });
+        }
+        const session = await parentApi.login(identifier, password, turnstileToken);
         await persist(session.accessToken, session.refreshToken, session.user);
       },
       logout: async () => {

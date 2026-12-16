@@ -11,8 +11,9 @@ export {
   registerParentWithGoogleSchema,
   resetPasswordSchema,
 } from './auth.js';
-export { registerCenterSchema, rejectCenterSchema } from './registration.js';
-export type { RegisterCenterPayload, RejectCenterPayload } from './registration.js';
+export { registerCenterSchema, rejectCenterSchema, resendCenterRegistrationSchema, verifyCenterRegistrationSchema } from './registration.js';
+export type { RegisterCenterPayload, RejectCenterPayload, ResendCenterRegistrationPayload, VerifyCenterRegistrationPayload } from './registration.js';
+export { POLICY_VERSION, passwordRejection, passwordStrength } from './password-policy.js';
 export type {
   ForgotPasswordPayload,
   GoogleCredentialPayload,

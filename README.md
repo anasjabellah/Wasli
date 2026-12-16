@@ -34,9 +34,28 @@ npm run dev:web
 npm run dev:mobile
 ```
 
-- API: `http://localhost:3001/api/v1/health`
+- API liveness: `http://localhost:3001/api/v1/health`
+- API readiness: `http://localhost:3001/api/v1/health/ready`
 - OpenAPI: `http://localhost:3001/api/docs`
 - Web: `http://localhost:3000`
+
+Liveness reports that the process is running and names its environment: `development`, `test`, `staging`, or `production`. Readiness reports whether PostgreSQL is reachable and whether Redis is reachable when the process is configured to use it. SMTP and CAPTCHA appear there only as `configured` or `unconfigured`. Those words mean the settings are present. They do not mean a message was delivered or a CAPTCHA challenge succeeded. The response does not include hosts, URLs, or secrets.
+
+## Staging configuration
+
+Staging is a separate environment, not a production deployment. `APP_ENV=staging` must be paired with `NODE_ENV=production`. The variable names are listed in `infrastructure/staging.env.example`. Placeholder files do not contain credentials.
+
+Before a migration or role setup:
+
+1. Confirm the shell `APP_ENV` is `staging`.
+2. Confirm `DATABASE_URL` and `APP_DATABASE_URL` are both set in the shell.
+3. Confirm both URLs use the same host, port, and database name, and that the name contains the `staging` segment. Query parameters cannot replace the host, port, user, or password. A remote database must set `sslmode=verify-full`. With no `sslmode`, the installed node-pg client leaves TLS off. `disable`, `allow`, `prefer`, `require`, `verify-ca`, `no-verify`, `ssl=true`, and `uselibpqcompat` are rejected. A custom CA is a PEM file in `sslrootcert`; a missing or invalid file stops before a connection and does not turn verification off. `localhost`, `127.0.0.1`, and `::1` may stay plaintext. The migration engine does not understand `verify-full` and would otherwise keep `prefer` with certificate checks off, so its datasource URL is rewritten to `sslmode=require&sslaccept=strict`. The application client keeps `sslmode=verify-full`.
+4. Confirm the name is not `wasli`, `wasli_qa`, or a production name.
+5. Run `npm run db:deploy` only after that check. The command parses the URL and stops before connecting when the identity is unsafe. A production or staging shell ignores a database URL that appears only in `apps/api/.env`.
+
+Staging also requires Redis with `LOGIN_RATE_LIMIT_STORE=redis`, a remote `rediss://` URL, and a non-placeholder `LOGIN_RATE_LIMIT_HMAC_KEY`. Plaintext `redis://` is accepted only for `localhost`, `127.0.0.1`, and `::1`. The memory store remains available for local development only. A web or mobile production build must set `NEXT_PUBLIC_APP_ENV` or `EXPO_PUBLIC_APP_ENV`; it does not silently become development. Mail uses `SMTP_PASSWORD`, separate `EMAIL_VERIFICATION_ORIGIN` and `PASSWORD_RESET_ORIGIN` values, and `INVITATION_DELIVERY_KEY`. Turnstile stays fail-closed: the secret is read only by the API, and web and mobile receive site keys. Actions remain `login`, `mobile_login`, and `register`.
+
+External staging still needs a hostname, a PostgreSQL database, Redis, Cloudflare Turnstile keys, and an SMTP account. This repository does not provision those services. Local development continues to use the Compose database named `wasli` and the QA database `wasli_qa`. Neither one is the staging database.
 
 `npm run dev:api` reads `apps/api/.env` and lets that file override a `DATABASE_URL` already present in the shell. PostgreSQL is published on port 55432 so it does not collide with another Postgres already listening on 5432. The migration role is `wasli`. The API connects as `wasli_app`, which is subject to row-level security. These passwords are local defaults. Replace them before any shared or production deployment.
 

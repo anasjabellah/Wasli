@@ -1,10 +1,12 @@
+import { loadWebEnv, publicWebEnv } from '@wasli/config';
 import type { NextConfig } from 'next';
 
-const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID;
+loadWebEnv(process.env);
+const published = publicWebEnv(process.env);
 
 const nextConfig: NextConfig = {
   transpilePackages: ['@wasli/shared', '@wasli/validation'],
-  ...(googleClientId ? { env: { NEXT_PUBLIC_GOOGLE_CLIENT_ID: googleClientId } } : {}),
+  ...(Object.keys(published).length > 0 ? { env: published } : {}),
 };
 
 export default nextConfig;

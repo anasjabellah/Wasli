@@ -161,8 +161,8 @@ async function send<T>(path: string, options: { method?: string; body?: unknown;
   return payload;
 }
 
-export async function login(identifier: string, password: string): Promise<AuthSession> {
-  return send<AuthSession>('/auth/login', { method: 'POST', body: { identifier, password } });
+export async function login(identifier: string, password: string, turnstileToken: string): Promise<AuthSession> {
+  return send<AuthSession>('/auth/login', { method: 'POST', body: { identifier, password, turnstileToken } });
 }
 
 export async function googleSignIn(credential: string, nonce?: string): Promise<AuthSession> {
@@ -222,8 +222,18 @@ export async function registerCenter(body: {
   phone?: string;
   password: string;
   confirmPassword: string;
-}): Promise<{ centerId: string; status: 'PENDING_APPROVAL' }> {
+  acceptTerms: true;
+  turnstileToken: string;
+}): Promise<{ status: 'accepted' }> {
   return send('/centers/registrations', { method: 'POST', body });
+}
+
+export async function verifyCenterRegistration(token: string): Promise<{ status: 'PENDING_APPROVAL' }> {
+  return send('/centers/registrations/verify', { method: 'POST', body: { token } });
+}
+
+export async function resendCenterRegistration(email: string, turnstileToken: string): Promise<{ status: 'accepted' }> {
+  return send('/centers/registrations/resend', { method: 'POST', body: { email, turnstileToken } });
 }
 
 export async function staffGet<T>(path: string, signal?: AbortSignal): Promise<T> {

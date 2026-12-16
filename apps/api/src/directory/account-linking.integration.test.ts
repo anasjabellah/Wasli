@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 // @ts-expect-error dist/app.module.js has no declaration file.
 import { AppModule } from '../../dist/app.module.js';
 import { queuedInvitationToken } from '../auth/invitation-test-support.js';
+import { provisionCenter } from '../centers/provision-center.js';
 import { createPrismaClient } from '../prisma/prisma-client.js';
 
 const ownerUrl = process.env.DATABASE_URL;
@@ -33,20 +34,6 @@ async function call(path: string, options: { method?: string; token?: string; bo
   return { status: response.status, body: text ? (JSON.parse(text) as Record<string, unknown>) : null };
 }
 
-function registration(suffix: string) {
-  return {
-    centerName: `Link Centre ${suffix}`,
-    centerEmail: `centre-${nonce}-${suffix}@example.com`,
-    centerPhone: '+212522000111',
-    city: 'Rabat',
-    firstName: 'Sara',
-    lastName: 'Alami',
-    email: `${nonce}-${suffix}@example.com`,
-    password,
-    confirmPassword: password,
-  };
-}
-
 async function acceptInvite(setupToken: unknown, secret = password): Promise<void> {
   const accepted = await call('/auth/invitations/accept', {
     method: 'POST',
@@ -56,7 +43,7 @@ async function acceptInvite(setupToken: unknown, secret = password): Promise<voi
 }
 
 async function login(email: string, secret = password) {
-  const result = await call('/auth/login', { method: 'POST', body: { identifier: email, password: secret } });
+  const result = await call('/auth/login', { method: 'POST', body: { identifier: email, password: secret, turnstileToken: 'test-pass' } });
   return { status: result.status, token: String(result.body?.accessToken ?? '') };
 }
 
@@ -114,9 +101,8 @@ afterAll(async () => {
 });
 
 it('rejects cross-tenant parent and teacher linking and keeps same-center rules', async () => {
-  expect((await call('/centers/registrations', { method: 'POST', body: registration('a') })).status).toBe(201);
-  expect((await call('/centers/registrations', { method: 'POST', body: registration('b') })).status).toBe(201);
-  await owner.center.updateMany({ where: { email: { contains: nonce } }, data: { status: 'ACTIVE' } });
+  await provisionCenter(owner, { email: `${nonce}-a@example.com`, centerEmail: `centre-${nonce}-a@example.com`, password, name: 'Link Centre a' });
+  await provisionCenter(owner, { email: `${nonce}-b@example.com`, centerEmail: `centre-${nonce}-b@example.com`, password, name: 'Link Centre b' });
   const adminA = await login(`${nonce}-a@example.com`);
   const adminB = await login(`${nonce}-b@example.com`);
   expect(adminA.status).toBe(200);

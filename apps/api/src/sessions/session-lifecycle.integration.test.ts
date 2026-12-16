@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 // @ts-expect-error dist/app.module.js has no declaration file.
 import { AppModule } from '../../dist/app.module.js';
 import { queuedInvitationToken } from '../auth/invitation-test-support.js';
+import { provisionCenter } from '../centers/provision-center.js';
 import { createPrismaClient } from '../prisma/prisma-client.js';
 import { addCalendarDays, calendarDate, zonedDateTime, zonedParts } from './session-clock.js';
 
@@ -94,24 +95,13 @@ beforeAll(async () => {
   const address = app.getHttpServer().address();
   if (!address || typeof address === 'string') throw new Error('Test server did not bind a port');
   base = `http://127.0.0.1:${address.port}/api/v1`;
-  const registered = await call('/centers/registrations', {
-    method: 'POST',
-    body: {
-      centerName: `Centre ${nonce}`,
-      centerEmail: `centre-${nonce}@example.com`,
-      centerPhone: '+212522000111',
-      city: 'Rabat',
-      firstName: 'Sara',
-      lastName: 'Alami',
-      email: `${nonce}-admin@example.com`,
-      password,
-      confirmPassword: password,
-    },
+  await provisionCenter(owner, {
+    email: `${nonce}-admin@example.com`,
+    centerEmail: `centre-${nonce}@example.com`,
+    password,
+    name: `Centre ${nonce}`,
   });
-  expect(registered.status).toBe(201);
-  expect(registered.body?.status).toBe('PENDING_APPROVAL');
-  await owner.center.updateMany({ where: { email: `centre-${nonce}@example.com` }, data: { status: 'ACTIVE' } });
-  const login = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}-admin@example.com`, password } });
+  const login = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}-admin@example.com`, password, turnstileToken: 'test-pass' } });
   token = String(login.body?.accessToken);
   const course = await call('/directory/classes', { method: 'POST', token, body: { name: 'Sciences', subject: 'SVT' } });
   classId = String(course.body?.id);
@@ -135,7 +125,7 @@ beforeAll(async () => {
     method: 'POST',
     body: { token: await queuedInvitationToken(owner, `${nonce}-parent@example.com`), password, confirmPassword: password },
   })).status).toBe(200);
-  const parentLogin = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}-parent@example.com`, password } });
+  const parentLogin = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}-parent@example.com`, password, turnstileToken: 'test-pass' } });
   parentToken = String(parentLogin.body?.accessToken);
 }, 60_000);
 

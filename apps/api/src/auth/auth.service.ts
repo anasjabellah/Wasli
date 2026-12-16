@@ -5,6 +5,8 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuthContext } from './auth.types.js';
 import { PasswordService } from './password.service.js';
+import { loginIdentifier } from './login-identifier.js';
+import { LoginGuard } from './login-throttle.js';
 import { hashToken, TokenService } from './token.service.js';
 
 type RequestMeta = {
@@ -19,38 +21,52 @@ type MembershipRow = {
 
 @Injectable()
 export class AuthService {
+  private unknownHashPromise: Promise<string> | null = null;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly passwords: PasswordService,
     private readonly tokens: TokenService,
+    private readonly limits: LoginGuard = LoginGuard.development(),
   ) {}
 
   async login(identifier: string, password: string, meta: RequestMeta) {
-    const trimmed = identifier.trim();
-    const email = trimmed.includes('@') ? trimmed.toLowerCase() : null;
-    const phone = email ? null : trimmed.replace(/[\s()-]/g, '');
+    await this.limits.assertAllowed(identifier, meta.ip);
+    const lookup = loginIdentifier(identifier);
 
-    return this.prisma.withPlatformAccess(async (tx) => {
-      const users = await tx.user.findMany({
-        where: {
-          deletedAt: null,
-          ...(email ? { email } : { phone }),
-        },
-        take: 2,
-      });
+    try {
+      const result = await this.prisma.withPlatformAccess(async (tx) => {
+      const users = lookup?.kind === 'email'
+        ? await tx.user.findMany({ where: { deletedAt: null, email: lookup.email }, take: 2 })
+        : lookup?.kind === 'phone'
+          ? await this.usersByPhone(tx, lookup.phone)
+          : [];
       const user = users.length === 1 ? users[0] : null;
-      const passwordMatches = user ? await this.passwords.verify(user.passwordHash, password) : false;
+      const passwordMatches = user
+        ? await this.passwords.verify(user.passwordHash, password)
+        : await this.passwords.verify(await this.unknownHash(), password).then(() => false);
       if (!user || !passwordMatches) {
         throw new UnauthorizedException({
           code: 'INVALID_CREDENTIALS',
-          message: 'Identifiants incorrects.',
+          message: 'Identifiant ou mot de passe incorrect.',
         });
       }
       if (user.status !== 'ACTIVE') {
         throw new ForbiddenException({ code: 'ACCOUNT_DISABLED', message: 'Ce compte est désactivé.' });
       }
       return this.finish(tx, user, meta, 'password');
-    }).then((result) => this.present(result));
+      });
+      await this.limits.succeed(identifier, meta.ip);
+      return this.present(result);
+    } catch (error) {
+      if (error instanceof UnauthorizedException) {
+        const body = error.getResponse();
+        if (typeof body === 'object' && body !== null && 'code' in body && body.code === 'INVALID_CREDENTIALS') {
+          await this.limits.fail(identifier, meta.ip);
+        }
+      }
+      throw error;
+    }
   }
 
   async registerParent(_input: RegisterParentPayload): Promise<{ status: 'registered' }> {
@@ -135,6 +151,23 @@ export class AuthService {
       if (memberships.length === 0) await this.assertCenterIsOpen(tx, user.id);
       return this.contextFrom(user, memberships);
     });
+  }
+
+  private unknownHash(): Promise<string> {
+    this.unknownHashPromise ??= this.passwords.hash('wasli-unknown-account');
+    return this.unknownHashPromise;
+  }
+
+  private async usersByPhone(tx: Prisma.TransactionClient, phone: string) {
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM users
+      WHERE deleted_at IS NULL
+        AND phone IS NOT NULL
+        AND regexp_replace(phone, '[[:space:]()-]', '', 'g') = ${phone}
+      LIMIT 2
+    `;
+    if (rows.length === 0) return [];
+    return tx.user.findMany({ where: { id: { in: rows.map((row) => row.id) }, deletedAt: null } });
   }
 
   private async assertCenterIsOpen(tx: Prisma.TransactionClient, userId: string): Promise<void> {

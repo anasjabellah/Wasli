@@ -6,6 +6,7 @@ import { calendarDate, zonedParts } from '../sessions/session-clock.js';
 // @ts-expect-error dist/app.module.js has no declaration file.
 import { AppModule } from '../../dist/app.module.js';
 import { queuedInvitationToken } from '../auth/invitation-test-support.js';
+import { provisionCenter } from '../centers/provision-center.js';
 import { createPrismaClient } from '../prisma/prisma-client.js';
 
 const ownerUrl = process.env.DATABASE_URL;
@@ -82,27 +83,13 @@ async function acceptInvite(setupToken: unknown): Promise<void> {
 }
 
 async function login(identifier: string): Promise<{ accessToken: string; refreshToken: string; roles: string[] }> {
-  const result = await call('/auth/login', { method: 'POST', body: { identifier, password } });
+  const result = await call('/auth/login', { method: 'POST', body: { identifier, password, turnstileToken: 'test-pass' } });
   expect(result.status).toBe(200);
   const user = result.body?.user as { roles: string[] };
   return {
     accessToken: String(result.body?.accessToken),
     refreshToken: String(result.body?.refreshToken),
     roles: user.roles,
-  };
-}
-
-function registration(suffix: string) {
-  return {
-    centerName: `Centre ${suffix}`,
-    centerEmail: `centre-${nonce}-${suffix}@example.com`,
-    centerPhone: '+212522000111',
-    city: 'Rabat',
-    firstName: 'Sara',
-    lastName: 'Alami',
-    email: `${nonce}-${suffix}@example.com`,
-    password,
-    confirmPassword: password,
   };
 }
 
@@ -164,17 +151,20 @@ afterAll(async () => {
 });
 
 it('runs the center setup and pickup handover on PostgreSQL', async () => {
-  const created = await call('/centers/registrations', { method: 'POST', body: registration('main') });
-  const other = await call('/centers/registrations', { method: 'POST', body: registration('other') });
-  expect(created.status).toBe(201);
-  expect(created.body?.status).toBe('PENDING_APPROVAL');
-  expect(other.status).toBe(201);
-  state.centerId = String(created.body?.centerId);
-  state.otherCenterId = String(other.body?.centerId);
-  await owner.center.updateMany({
-    where: { id: { in: [state.centerId, state.otherCenterId] } },
-    data: { status: 'ACTIVE' },
+  const created = await provisionCenter(owner, {
+    email: `${nonce}-main@example.com`,
+    centerEmail: `centre-${nonce}-main@example.com`,
+    password,
+    name: 'Centre main',
   });
+  const other = await provisionCenter(owner, {
+    email: `${nonce}-other@example.com`,
+    centerEmail: `centre-${nonce}-other@example.com`,
+    password,
+    name: 'Centre other',
+  });
+  state.centerId = created.centerId;
+  state.otherCenterId = other.centerId;
 
   const admin = await login(`${nonce}-main@example.com`);
   const otherAdmin = await login(`${nonce}-other@example.com`);
@@ -403,6 +393,17 @@ it('runs the center setup and pickup handover on PostgreSQL', async () => {
   expect(events.map((event) => event.type)).toEqual(expect.arrayContaining(['CREATED', 'NOTIFIED', 'PREPARING', 'READY', 'HANDED_OVER']));
   const audit = await owner.auditLog.findFirst({ where: { entityId: state.requestId, action: 'pickup.handed_over' } });
   expect(audit?.actorUserId).toBe(idOf(reception));
+  const trail = await owner.auditLog.findMany({
+    where: { entityId: state.requestId, action: { in: ['pickup.created', 'pickup.ready', 'pickup.handed_over'] } },
+  });
+  expect(trail.map((row) => row.action)).toEqual(expect.arrayContaining(['pickup.created', 'pickup.ready', 'pickup.handed_over']));
+  for (const row of trail) {
+    const metadata = row.metadata as { studentId?: string; classSessionId?: string; outcome?: string };
+    expect(metadata.studentId).toBe(state.studentId);
+    expect(metadata.classSessionId).toEqual(expect.any(String));
+    expect(metadata.outcome).toEqual(expect.any(String));
+    expect(JSON.stringify(metadata)).not.toContain(state.pin);
+  }
 
   const verification = await owner.pickupVerification.findFirst({ where: { pickupRequestId: state.requestId } });
   expect(verification?.pinHash.startsWith('$argon2')).toBe(true);
@@ -459,9 +460,10 @@ it('rejects invalid, expired, exhausted and concurrent handover codes', async ()
 });
 
 it('rejects the wrong role, a revoked refresh token, and an archived child', async () => {
-  const invalid = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}-parent@example.com`, password: 'wrong-password' } });
+  const invalid = await call('/auth/login', { method: 'POST', body: { identifier: `${nonce}-parent@example.com`, password: 'wrong-password', turnstileToken: 'test-pass' } });
   expect(invalid.status).toBe(401);
   expect(invalid.body?.code).toBe('INVALID_CREDENTIALS');
+  expect(invalid.body?.message).toBe('Identifiant ou mot de passe incorrect.');
 
   expect((await call('/directory/students', { method: 'POST', token: state.teacherToken, body: { firstName: 'No', lastName: 'Access' } })).status).toBe(403);
   expect((await call('/directory/students', { method: 'POST', token: state.receptionToken, body: { firstName: 'No', lastName: 'Access' } })).status).toBe(403);

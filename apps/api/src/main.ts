@@ -17,7 +17,9 @@ async function bootstrap(): Promise<void> {
   const config = app.get(ConfigService);
   const logger = new Logger('Bootstrap');
 
-  if (!config.get<string>('APP_DATABASE_URL')) {
+  const appEnv = config.get<string>('APP_ENV');
+  const strict = appEnv === 'staging' || appEnv === 'production' || config.get<string>('NODE_ENV') === 'production';
+  if (!strict && !config.get<string>('APP_DATABASE_URL')) {
     logger.warn(
       'APP_DATABASE_URL is unset. The API is using DATABASE_URL. Row-level security applies only when the API connects as the non-owner wasli_app role.',
     );
@@ -67,6 +69,7 @@ async function bootstrap(): Promise<void> {
 
   const port = config.getOrThrow<number>('PORT');
   await app.listen(port, '0.0.0.0');
+  logger.log(`API environment ${appEnv ?? 'development'}`);
   logger.log(`API listening on port ${port}`);
 }
 

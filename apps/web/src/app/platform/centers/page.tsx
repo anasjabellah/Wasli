@@ -27,6 +27,7 @@ export default function PlatformCentersPage() {
   const [detailError, setDetailError] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     const session = readSession();
@@ -36,7 +37,9 @@ export default function PlatformCentersPage() {
     }
     if (!session.user.roles.includes('PLATFORM_ADMIN')) {
       router.replace('/app');
+      return;
     }
+    setReady(true);
   }, [router]);
 
   function load(next = status): void {
@@ -47,8 +50,10 @@ export default function PlatformCentersPage() {
   }
 
   useEffect(() => {
-    if (readSession()?.user.roles.includes('PLATFORM_ADMIN')) load(status);
-  }, [status]);
+    if (ready) load(status);
+  }, [status, ready]);
+
+  if (!ready) return <main className="wrap" style={{ paddingTop: 28 }}><p>Chargement…</p></main>;
 
   async function open(id: string): Promise<void> {
     setDetailId(id);

@@ -14,7 +14,9 @@
     "prisma:generate": "prisma generate",
     "ensure-role": "tsx src/scripts/ensure-app-role.ts",
     "prisma:deploy": "tsx src/scripts/ensure-app-role.ts && prisma migrate deploy",
-    "seed:parent": "tsx src/scripts/seed-parent-dev.ts"
+    "seed:parent": "tsx src/scripts/seed-parent-dev.ts",
+    "seed:qa": "tsx src/scripts/seed-qa-synthetic.ts",
+    "seed:qa:cleanup": "tsx src/scripts/seed-qa-synthetic.ts --cleanup"
   },
   "dependencies": {
     "@nestjs/common": "^12.4.1",

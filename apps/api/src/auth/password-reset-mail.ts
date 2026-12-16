@@ -18,7 +18,7 @@ export type ResetMessage = {
   to: string;
   resetUrl: string;
   locale: ResetLocale;
-  purpose?: 'reset' | 'invitation';
+  purpose?: 'reset' | 'invitation' | 'verification';
   centerName?: string;
   roleLabel?: string;
   messageId?: string;
@@ -57,6 +57,23 @@ export function buildResetUrl(origin: string, token: string): string {
 
 export function buildInviteUrl(origin: string, token: string): string {
   return buildResetUrl(origin, token).replace(`${resetPath}?`, '/invite?');
+}
+
+export function buildVerificationUrl(origin: string, token: string): string {
+  return buildResetUrl(origin, token).replace(`${resetPath}?`, '/register/verify?');
+}
+
+export function renderVerificationMessage(locale: ResetLocale, verifyUrl: string): { subject: string; text: string } {
+  if (locale === 'ar') {
+    return {
+      subject: 'تأكيد بريد Wasli',
+      text: `أكّد هذا العنوان قبل أن يدخل المركز مسار الموافقة:\n${verifyUrl}\n\nتنتهي صلاحية الرابط خلال 48 ساعة ويُستخدم مرة واحدة.`,
+    };
+  }
+  return {
+    subject: 'Confirmez votre e-mail Wasli',
+    text: `Confirmez cette adresse avant que le centre entre dans le parcours d’approbation :\n${verifyUrl}\n\nLe lien expire dans 48 heures et ne peut être utilisé qu’une fois.`,
+  };
 }
 
 export function renderInviteMessage(
@@ -110,7 +127,9 @@ export async function deliverResetMessage(
   }
   const rendered = message.purpose === 'invitation'
     ? renderInviteMessage(message.locale, message.resetUrl, { centerName: message.centerName ?? '', roleLabel: message.roleLabel ?? '' })
-    : renderResetMessage(message.locale, message.resetUrl);
+    : message.purpose === 'verification'
+      ? renderVerificationMessage(message.locale, message.resetUrl)
+      : renderResetMessage(message.locale, message.resetUrl);
   if (message.messageId && !/^<[A-Za-z0-9._@-]+>$/.test(message.messageId)) throw new PasswordResetDeliveryError('PROVIDER');
   const body = [
     `From: ${settings.from}`,
